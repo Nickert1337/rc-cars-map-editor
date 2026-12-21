@@ -81,7 +81,20 @@ To move the wagon on Country 1, select **group107**. This includes the visible b
 
 ## Play and restore
 
-**Back up your original track before experimenting.** Applying a project changes an existing track on disk. The editor needs write access to the game directory for this step.
+**Back up your original track before experimenting.** Both quick tests and manual application can change an installed track on disk. They require write access to the game directory.
+
+### Start a race at the camera target
+
+1. Leave Steam running, quit RC Cars and restore any applied variant. Aim the center of the view at an open stretch of road.
+2. Hover over **Test quick** on the right. A gold target previews the start position. Red means you need to aim at flatter, collidable ground. Check for nearby obstacles and leave room for the car.
+3. Click **Test quick**. The editor uses your current changes, including unsaved edits, and temporarily sets the player start half a unit above the target, facing the camera's horizontal direction. The project keeps its original start and undo history.
+4. Open RC Cars from the taskbar to drive. Quit the game to restore the installed track automatically. Save your project separately to keep the edits.
+
+The editor requests a minimized window without activation. The game or Steam can still take focus. The target checks the visible mesh and slope. It cannot guarantee wheel clearance, a valid lap or a drivable surface.
+
+![Test quick with a target on Beach 1 and the projected start coordinates](docs/screenshots/quick-test.png)
+
+### Apply a variant manually
 
 1. Save your project, quit RC Cars and choose **Apply to game**. Confirm the track name.
 2. Start a normal race on that track, or follow the [Steam playtest setup](e2e/README.md) and choose **Test via Steam**. Click **Play** yourself when prompted. The editor waits in the background.

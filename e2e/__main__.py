@@ -5,50 +5,18 @@ from ctypes import wintypes as w
 from datetime import datetime
 from hashlib import sha256
 import json
-import os
 from pathlib import Path
 import re
-import subprocess
 import time
 
 from PIL import ImageGrab
 import psutil
 
+from .launch import MapFile, start_game
 from .evidence import TRACK, game_log_evidence, inspect_image, moving, timer_advanced, timer_pixels
 
 from circuits import GAME
 REPORTS = Path(__file__).resolve().parent / "runs"
-
-
-class MapFile:
-    """Exclusive creation. Never replace or delete an existing or changed script."""
-    def __init__(self, path, track, watch=False):
-        if not re.fullmatch(TRACK, track, re.I):
-            raise ValueError("Unknown track")
-        self.path = path
-        self.payload = ("Map " + track + "\r\n").encode("ascii")
-        if watch:
-            self.payload += b"# RCCars E2E Steam\r\n"
-        self.identity = None
-
-    def create(self):
-        with self.path.open("xb") as file:
-            file.write(self.payload)
-        self.identity = self.path.stat()
-
-    def remove(self):
-        if self.identity is None:
-            return
-        try:
-            stat = self.path.stat()
-            if (not os.path.samestat(stat, self.identity) or stat.st_mtime_ns != self.identity.st_mtime_ns
-                    or self.path.read_bytes() != self.payload):
-                raise RuntimeError("Leaving debug.gm in place because another process changed it.")
-            self.path.unlink()
-        except FileNotFoundError:
-            pass
-        finally:
-            self.identity = None
 
 
 def game_window(pid):
@@ -146,11 +114,7 @@ def observe(args, game, report, out):
                 process = wait_for_steam_start(exe,script,args.timeout)
                 started = time.monotonic()
             else:
-                env = dict(os.environ, SteamAppId="289460", SteamGameId="289460", __COMPAT_LAYER="HIGHDPIAWARE")
-                startup = subprocess.STARTUPINFO()
-                startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-                startup.wShowWindow = 4  # SW_SHOWNOACTIVATE
-                process = psutil.Popen([str(exe), "-dev", "-debug=5"], cwd=game, env=env, startupinfo=startup)
+                process = start_game(game)
         report["pid"] = process.pid
         print(f"RC Cars PID {process.pid}  {args.track}", flush=True)
         first = previous_clock = hud_started = None

@@ -60,3 +60,65 @@ class EditorTests(unittest.TestCase):
                 self.post("watch")
             start.return_value.poll.return_value = 0
             self.assertEqual(self.session.status()["test"], "Race confirmed")
+
+    @patch("circuits.ensure_idle")
+    @patch("fly.ensure_idle")
+    @patch("e2e.launch.psutil.Popen")
+    def test_quick_uses_temporary_start_and_restores_on_exit(self, start, idle, idle_install):
+        project = Track(self.path).project()
+        project["changes"]["Player"] = [5, 1, 0, 90]
+        spawn = [2, 1, -3, -45]
+        quit_game = threading.Event()
+        start.return_value.wait.side_effect = lambda: 0 if quit_game.wait(10) else 1
+        folder = self.path.parent
+        script = folder / "debug.gm"
+        with patch("fly.GAME", folder):
+            try:
+                status = self.post("quick", project=project, spawn=spawn)
+                self.assertTrue(status["quick"] and status["watching"])
+                self.assertEqual(script.read_bytes(), b"Map Beach_1\r\n")
+                self.assertEqual(Track(self.path).values["Player"], tuple(spawn))
+                self.assertEqual(start.call_args.args[0], [str(folder/"RCCars.exe"), "-dev", "-debug=5"])
+                self.assertEqual(start.call_args.kwargs["startupinfo"].wShowWindow, 7)
+                worker = self.session.quick_thread
+                self.assertFalse(worker.daemon)
+                with self.assertRaises(HTTPError):
+                    self.post("restore", active=self.path.name)
+                with self.assertRaises(HTTPError):
+                    self.post("quick", project=project, spawn=spawn)
+                start.assert_called_once()
+            finally:
+                quit_game.set()
+            worker.join(timeout=3)
+            self.assertFalse(self.session.status()["watching"])
+            self.assertIsNone(self.session.status()["test"])
+            self.assertFalse(script.exists() or self.session.journal.exists())
+            self.assertEqual(self.path.read_bytes(), fixture())
+
+    @patch("circuits.ensure_idle")
+    @patch("fly.ensure_idle")
+    @patch("fly.start_game", side_effect=OSError("Launch failed"))
+    def test_quick_rejects_conflicts_and_rolls_back_launch_failure(self, start, idle, idle_install):
+        project = Track(self.path).project()
+        spawn = [1, 2, 3, 45]
+        script = self.path.parent / "debug.gm"
+        with patch("fly.GAME", self.path.parent):
+            with self.assertRaises(HTTPError):
+                self.post("quick", project=project, spawn=[1, 100, 3, 45])
+            script.write_bytes(b"existing")
+            with self.assertRaises(HTTPError):
+                self.post("quick", project=project, spawn=spawn)
+            self.assertEqual(script.read_bytes(), b"existing")
+            script.unlink()
+            project["changes"]["Player"] = [0, 0, 1, 0]
+            self.post("apply", project=project)
+            with self.assertRaises(HTTPError):
+                self.post("quick", project=project, spawn=spawn)
+            self.assertEqual(Track(self.path).values["Player"], (0, 0, 1, 0))
+            self.post("restore", active=self.path.name)
+            start.assert_not_called()
+            with self.assertRaises(HTTPError):
+                self.post("quick", project=project, spawn=spawn)
+            start.assert_called_once()
+            self.assertFalse(script.exists() or self.session.journal.exists())
+            self.assertEqual(self.path.read_bytes(), fixture())

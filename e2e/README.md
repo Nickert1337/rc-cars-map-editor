@@ -1,6 +1,12 @@
 # RC Cars playtests
 
-The editor uses **watch mode**. It waits for you to start the game through Steam. It never brings a window to the foreground or sends input. Steam or the game can take focus when you choose Play.
+**Test via Steam** uses watch mode. It waits for you to start the game through Steam. It never brings a window to the foreground or sends input. Steam or the game can take focus when you choose Play.
+
+## Test quick
+
+Use [Test quick](../README.md#start-a-race-at-the-camera-target) to drive from the camera target. This button starts `RCCars.exe -dev -debug=5` directly with a temporary `Map` command in `debug.gm`. It requests a minimized window without activation. It needs no Steam launch option changes. The editor sends no input and collects no screenshots or HUD evidence in this mode.
+
+The editor refuses to replace an existing `debug.gm` or applied variant. A background thread waits for the game process to exit and then restores the track and removes its own unchanged script, even if the browser has closed. Avoid stopping Python during a test. If recovery is interrupted, quit RC Cars, keep `active-variant.json` and use **Restore original** in the same editor folder. Check any remaining `debug.gm` before moving it aside. A quick test writes just one line such as `Map Beach_1`.
 
 ## One-time Steam setup
 

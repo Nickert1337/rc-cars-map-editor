@@ -8,9 +8,11 @@ import sys
 import time
 import threading
 import webbrowser
+from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from circuits import GAME, JOURNAL, ROOT, Track, activate, catalog, check, ensure_idle, restore
+from e2e.launch import MapFile, start_game
 from terrain import World, digest
 from surfaces import surface_buffer
 
@@ -37,6 +39,8 @@ class Session:
         self.maps = maps
         self.journal = journal
         self.watcher = None
+        self.quick_thread = None
+        self.quick_error = None
         self.lock = threading.Lock()
 
     def status(self):
@@ -44,19 +48,70 @@ class Session:
         if self.journal.exists():
             journal = json.loads(self.journal.read_text(encoding="utf-8"))
             active, before = journal["track"], journal["before"]
-        test = result = None
+        test = self.quick_error
+        running = self.quick_thread is not None
+        if running:
+            test = "Open RC Cars from the taskbar. Quit to restore."
         if self.watcher:
             result = self.watcher.poll()
+            running = result is None
             if result is None:
                 test = "Click Play in Steam" if (GAME/"debug.gm").exists() else "Waiting for race"
             else:
                 test = "Race confirmed" if result == 0 else "Test failed. See e2e/runs."
-        return dict(active=active, before=before, test=test, watching=bool(self.watcher and result is None))
+        return dict(active=active, before=before, test=test, watching=running,
+                    quick=self.quick_thread is not None)
+
+    def quick_test(self, key, request):
+        track = Track(self.maps[key], False)
+        track.load(request["project"])
+        spawn = request["spawn"]
+        check(isinstance(spawn, list), "Invalid start position")
+        track.validate("Player", spawn)
+        track.values["Player"] = tuple(spawn)
+        ensure_idle()
+        script = MapFile(GAME/"debug.gm", key)
+        with ExitStack() as cleanup:
+            script.create()
+            cleanup.callback(script.remove)
+            if track.terrain or track.values != track.original:
+                activate(track, self.journal)
+                journal_id = self.journal.stat()
+
+                def undo():
+                    check(self.journal.exists() and os.path.samestat(self.journal.stat(), journal_id),
+                          "Recovery file changed. Check the installed track.")
+                    restore([track.path], self.journal)
+
+                cleanup.callback(undo)
+            process = start_game(GAME, minimized=True)
+            # Keep recovery alive even after the browser and idle HTTP server close.
+            self.quick_thread = threading.Thread(target=self.finish_quick,
+                                                 args=(process, cleanup.pop_all()), daemon=False)
+            self.quick_thread.start()
+
+    def finish_quick(self, process, cleanup):
+        error = None
+        try:
+            code = process.wait()
+            if code:
+                error = f"RC Cars exited with code {code}."
+        except Exception as exc:
+            error = str(exc)
+        with self.lock:
+            # Status requests must not read the journal while it is being removed.
+            try:
+                cleanup.close()
+            except Exception as exc:
+                error = str(exc)
+            self.quick_error = error
+            self.quick_thread = None
 
     def command(self, name, request):
         with self.lock:
             state = self.status()
-            check(not state["watching"], "Wait for the Steam test to finish.")
+            check(not state["watching"], "Wait for the current test to finish.")
+            self.quick_error = None
             if name == "restore":
                 check(state["active"] and state["active"] == request.get("active"),
                       "The active track changed. Refresh the editor.")
@@ -69,6 +124,11 @@ class Session:
                     track = Track(path, False)
                     track.load(request["project"])
                     activate(track, self.journal)
+                elif name == "quick":
+                    check(not state["active"], "Restore the active variant first.")
+                    check(not (GAME/"debug.gm").exists(), "A debug.gm file already exists.")
+                    self.watcher = None
+                    self.quick_test(key, request)
                 elif name == "watch":
                     ensure_idle()
                     check(state["active"] in (None, path.name), "Restore the other track first.")

@@ -9,6 +9,40 @@ from fly import server
 OUT = ROOT / "docs" / "screenshots"
 
 
+def exercise_quick(page):
+    # Intercept the request locally. Never apply the scene or run RC Cars.
+    requests = []
+
+    def intercept(route):
+        requests.append(route.request.post_data_json)
+        route.fulfill(json=dict(quick=True, watching=True))
+
+    page.route("**/quick", intercept)
+    page.hover("#quick")
+    assert page.is_visible("#target") and not page.is_visible("#target.invalid"), page.inner_text("#quickHint")
+    page.screenshot(path=OUT / "quick-test.png")
+    with page.expect_response("**/quick"):
+        page.click("#quick")
+    page.wait_for_function("() => !document.querySelector('#quick').disabled")
+    assert len(requests) == 1
+    data = requests[0]
+    assert data["key"] == "Beach_1" and data["project"]["terrain"]
+    assert set(data["project"]["changes"]) == {"cp_1", "Tonic2"}
+    x, y, z, yaw = data["spawn"]
+    assert -8 < x < -5 and -2 < y < 2 and -50 < z < -44 and 16 < yaw < 18, data["spawn"]
+    assert page.is_disabled("#apply") and "2 markers" in page.inner_text("#dirty")
+    page.mouse.move(720, 500)
+    page.mouse.down(button="right")
+    page.mouse.move(720, 240, steps=3)
+    page.mouse.up(button="right")
+    page.hover("#quick")
+    assert page.is_visible("#target.invalid")
+    page.click("#quick")
+    assert "Aim the center" in page.inner_text("#toast") and len(requests) == 1
+    page.click("#spawn")
+    return data["project"]
+
+
 def exercise_tree(page):
     page.click("#sceneMode")
     page.mouse.click(720, 460)
@@ -182,9 +216,11 @@ def exercise(page, url):
     page.click("#undo")
     assert "0 vertices" in page.inner_text("#dirty")
     page.click("#redo")
+    tested = exercise_quick(page)
     with page.expect_download() as downloaded:
         page.click("#save")
     project = json.loads(downloaded.value.path().read_bytes())
+    assert project == tested
     assert project["terrain"] and set(project["changes"]) == {"cp_1", "Tonic2"}
     assert project["changes"]["cp_1"][3] == 30
     assert page.is_enabled("#apply")

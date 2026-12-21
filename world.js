@@ -712,11 +712,32 @@ function save(){
   notice(altered.size||Object.keys(project.changes).length?'Project downloaded. Use Apply to game when ready to test.':'Project downloaded. Display names stay in the project.',5000);
 }
 function confirmed(){return !dirty||confirm('Discard unsaved changes?')}
+function quickSpawn(){
+  const forward=camera.getWorldDirection(vec());
+  if(forward.y>=0)return null;
+  const hit=new T.Raycaster(camera.position,forward).intersectObject(display,false)[0];
+  if(!hit||!model.parts[partIndex[hit.face.a]][3]||hit.face.normal.y<.72)return null;
+  const {x,y,z}=hit.point;
+  const yaw=T.MathUtils.radToDeg(Math.atan2(forward.x,-forward.z));
+  const start=[x,y+.5,-z,yaw];
+  return validMarker(model,'Player',start)?start:null;
+}
+function previewStart(){
+  const show=$('quick').matches(':hover,:focus-visible')&&!$('quick').disabled;
+  $('target').hidden=!show;
+  const start=show&&quickSpawn();
+  $('target').classList.toggle('invalid',!start);
+  $('quickHint').textContent=!show?'Start at view center':!start?'Aim at open ground':
+    'X '+start[0].toFixed(1)+'  Z '+start[2].toFixed(1)+'  ·  '+Math.round(start[3])+'°';
+}
+for(const event of ['pointerenter','pointerleave','focus','blur'])$('quick').addEventListener(event,previewStart);
 function locked(){return !!(state.active||state.watching||sending)}
 function updateGame(){
   hierarchy.setLocked(locked()||busy);
   const edited=altered.size||Object.keys(project.changes||{}).length;
   const blocked=busy||sending||state.watching;
+  $('quick').disabled=blocked||!model||!!state.active;
+  previewStart();
   $('apply').disabled=blocked||!model||!!state.active||!edited||dirty;
   $('restore').disabled=blocked||!state.active;
   $('test').disabled=blocked||!model||dirty||(!state.active&&!!edited)||
@@ -724,18 +745,25 @@ function updateGame(){
   $('save').disabled=locked()||!model;
   $('open').disabled=$('track').disabled=locked()||busy;
   $('gameStatus').textContent=sending?'Working…':state.test||
-    (state.active?'Active · '+state.active:dirty?'Save before testing':edited?'Ready to apply':'Original track');
+    (state.active?'Active · '+state.active:dirty?'Save before applying':edited?'Ready to apply':'Original track');
   for(const field of [...fields,$('resetMarker'),$('transform').querySelector('button')])field.disabled=locked();
 }
 async function syncState(){
   clearTimeout(poll);
+  const previous=state;
   state=await get('status');
+  if(previous.quick&&!state.quick&&!state.active){
+    if(previous.before&&model?.track===previous.active&&model.source!==previous.before&&!dirty)await load(current);
+    if(!state.test)notice('Quick test finished. Original track restored.');
+  }
   updateStatus();
   if(state.watching)poll=setTimeout(()=>syncState().catch(report),900);
 }
 async function command(name){
   if(sending||busy||state.watching)return;
   finish();keys.clear();
+  const spawn=name==='quick'?quickSpawn():undefined;
+  if(name==='quick'&&!spawn){notice('Aim the center of the view at flat, collidable ground and try again.');return}
   if(name==='apply'&&!confirm('Apply this project to '+model.track+'? Quit RC Cars first. This modifies the installed track until you restore it.'))return;
   if(name==='restore'&&!confirm('Restore the original '+state.active+'? Quit RC Cars first.'))return;
   const activeKey=[...$('track').options].find(o=>o.value.toLowerCase()+'.sb'===state.active?.toLowerCase())?.value;
@@ -743,19 +771,19 @@ async function command(name){
   sending=true;updateStatus();
   try{
     const res=await fetch(name,{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({key:current,active:state.active,project:name==='apply'?snapshot():undefined})});
+      body:JSON.stringify({key:current,active:state.active,spawn,project:name==='apply'||name==='quick'?snapshot():undefined})});
     const response=await res.json();
     if(!res.ok)throw Error(response.error);
     state=response;
     if(name==='restore'&&reload&&activeKey)await load(activeKey);
-    if(name==='watch')await syncState();
+    if(name==='watch'||name==='quick')await syncState();
     else notice(name==='apply'?'Track applied. Quit the game before restoring.':'Original track restored.');
   }catch(err){
     await syncState().catch(()=>{});
     report(err);
   }finally{sending=false;updateStatus()}
 }
-for(const name of ['apply','restore','test'])$(name).onclick=()=>command(name==='test'?'watch':name);
+for(const name of ['quick','apply','restore','test'])$(name).onclick=()=>command(name==='test'?'watch':name);
 $('open').onclick=()=>$('file').click();
 $('file').onchange=async e=>{
   const file=e.target.files[0];e.target.value='';
@@ -793,6 +821,7 @@ function frame(time){
     camera.translateZ(axis('KeyS','KeyW')*speed);
     camera.position.y+=axis('KeyE','KeyQ')*speed;hot=true;
   }
+  if(!$('target').hidden&&hot)previewStart();
   if(drag?.before&&!drag.tree)sculpt(dt);
   else if(hot){trackBrush(inside&&!drag?pick():null);hot=false}
   if(tool==='objects')positionPins();

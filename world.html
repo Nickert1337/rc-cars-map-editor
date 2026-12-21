@@ -54,10 +54,14 @@ dialog{background:#142631;border-radius:16px;color:white;border:1px solid #58748
 .pin.selected{z-index:2}
 .pin.selected:after,.pin:hover:after{content:attr(aria-label);position:absolute;left:50%;bottom:24px;transform:translateX(-50%);background:#10202aee;color:var(--pin);padding:5px 9px;border-radius:6px;pointer-events:none}
 #gameStatus{color:var(--gold);font-size:13px;margin:9px 0}
-#game{top:330px;right:18px;width:212px}
+#game{top:330px;right:18px;width:212px;max-height:calc(100vh - 438px);overflow:auto;scrollbar-width:thin}
 #game button{width:100%;margin-top:5px}
-@media(max-height:790px){#game{top:auto;bottom:104px}#mini{height:115px}}
-@media(max-height:630px){#map{display:none}}
+#quickHint{font-size:12px;color:var(--dim);text-align:center;margin:5px 0 8px}
+#target{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:3;color:var(--gold);width:24px;height:24px;border:2px solid;border-radius:50%;box-shadow:0 0 0 1px #111, inset 0 0 0 1px #111}
+#target:after{content:'';position:absolute;inset:7px;border-radius:50%;background:currentColor;box-shadow:0 0 0 1px #111}
+#target.invalid{color:#ff826e}
+@media(max-height:790px){#game{top:282px;max-height:calc(100vh - 386px);padding:11px}#mini{height:115px}#game button{padding:7px}}
+@media(max-height:670px){#map{display:none}#game{top:82px;max-height:calc(100vh - 186px)}}
 @media(max-width:1100px){#game{width:165px}}
 aside.browsing{width:min(330px,38vw)}
 #sceneTree{height:clamp(160px,calc(100vh - 620px),560px);background:#091820;border:1px solid var(--line);border-radius:7px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
@@ -117,7 +121,7 @@ aside.browsing{width:min(330px,38vw)}
 <div id="dirty"></div><div class="spacer"></div>
 <button id="help">Help</button><button id="open">Open project</button>
 <input hidden id="file" type="file" accept=".json"><button id="save" class="primary">Save as…</button></header>
-<div id="viewport"><div id="pins"></div>
+<div id="viewport"><div id="pins"></div><div id="target" hidden></div>
 <div id="frame" hidden>
   <button data-grip="scale" style="left:0;top:0;cursor:nwse-resize" title="Scale from center" aria-label="Scale top left"></button>
   <button data-grip="scale" style="left:100%;top:0;cursor:nesw-resize" title="Scale from center" aria-label="Scale top right"></button>
@@ -194,6 +198,9 @@ aside.browsing{width:min(330px,38vw)}
 <div id="stats"></div></aside>
 <div id="map" class="panel"><h2>Minimap</h2><canvas id="mini" width="370" height="320" title="Click to fly here"></canvas><div id="coords"></div></div>
 <section id="game" class="panel"><h2>Playtest</h2>
+<button id="quick" class="primary" aria-describedby="quickHint" title="Temporarily apply current edits and launch RC Cars. Quit to restore." disabled>Test quick</button>
+<div id="quickHint">Start at view center</div>
+<hr>
 <div id="gameStatus" role="status">Checking installation…</div>
 <button id="apply" disabled>Apply to game</button>
 <button id="test" disabled>Test via Steam</button>
@@ -221,7 +228,8 @@ aside.browsing{width:min(330px,38vw)}
 <p>Hover over scenery to identify a mesh. <strong>Find mesh</strong> takes you to a named part or group. Cyan surfaces are separate collision shapes. Adjust their opacity or hide them with <strong>Collision shapes</strong>. Ordinary terrain may also block cars.</p>
 <p>In <strong>Scene</strong>, click a row to center it. Arrows expand groups. Auto picks a visible mesh together with its paired collision shape. Choose Mesh to edit one part. Ctrl-click adds or removes items. F2 saves a display name in the project.</p>
 <p>Drag a selection or its center to move it. Shift-drag works over any surface. Drag a corner to scale, the blue handle to change height or the round arrow to rotate. Hold Shift while rotating to snap to 15°. Esc cancels a drag. Changes include every mesh inside a selected group.</p>
-<p>Save your JSON project. Quit the game and choose <strong>Apply to game</strong>. Use <strong>Test via Steam</strong> and click Play in Steam. After testing, quit the game and choose <strong>Restore original</strong>.</p>
+<p>Point the camera at open ground. Hover over <strong>Test quick</strong> to preview the start. Click to launch a race with your current edits. Open RC Cars from the taskbar and quit the game to restore the track automatically.</p>
+<p>For a Steam test, save your JSON project. Quit the game and choose <strong>Apply to game</strong>. Use <strong>Test via Steam</strong> and click Play in Steam. After testing, quit the game and choose <strong>Restore original</strong>.</p>
 <p>Terrain editing is experimental. Applying changes updates the collision index. Checkpoints, AI paths, baked lighting and shortcut zones stay as authored.</p>
 <button class="primary" id="ok">Back to editor</button></dialog>
 <script src="boot.js"></script></body></html>
