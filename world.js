@@ -36,6 +36,11 @@ sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.06;sun.shadow.
 scene.add(sun.target);
 const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.92,side:T.DoubleSide,flatShading:true});
 const wires=new T.MeshBasicMaterial({wireframe:true,color:0x172b33,transparent:true,opacity:.36,depthWrite:false,side:T.DoubleSide});
+const shapeMaterial=new T.MeshBasicMaterial({
+  color:0x13d5fc,transparent:true,opacity:.2,depthWrite:false,side:T.DoubleSide,
+  polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,forceSinglePass:true
+});
+const shapeWire=new T.MeshBasicMaterial({wireframe:true,color:0x72eeff,transparent:true,opacity:.42,depthWrite:false});
 const route=new T.Group();scene.add(route);
 const brush=new T.Mesh(new T.SphereGeometry(1,36,22),new T.MeshBasicMaterial({color:0xffbd3d,transparent:true,opacity:.24,depthWrite:false,side:T.DoubleSide}));
 const ring=new T.Mesh(new T.RingGeometry(.98,1,80),new T.MeshBasicMaterial({color:0xffdc79,side:T.DoubleSide,depthTest:false,transparent:true,opacity:.95}));
@@ -43,6 +48,7 @@ ring.rotation.x=-Math.PI/2; ring.renderOrder=5;
 brush.visible=ring.visible=false;scene.add(brush,ring);
 const ray=new T.Raycaster(), pointer=new T.Vector2();
 let model, display, wire, geometry, original, xyz, partIndex, fullIndices, collisionIndices;
+let shapes,shapeLines;
 let surfaces, surfaceLoad;
 let current, project={}, busy=false, tool='fly', drag=null, inside=false, dirty=false, timer;
 let history=[],future=[], altered=new Set(), hot=false;
@@ -209,6 +215,11 @@ function buildRoute(){
 function applyIndices(){
   geometry.setIndex($('coll').checked?collisionIndices:fullIndices);
   wire.visible=$('wire').checked;route.visible=$('route').checked;
+  shapes.visible=$('shapes').checked;
+  shapeLines.visible=shapes.visible&&wire.visible;
+  $('opacity').disabled=!shapes.visible;
+  shapeMaterial.opacity=Number($('opacity').value)/100;
+  $('opacityValue').textContent=$('opacity').value+'%';
   const textured=!!surfaces && $('textures').checked;
   display.visible=!textured;
   if(surfaces){
@@ -239,7 +250,8 @@ async function loadSurfaces(){
 function remake(){
   // Drawing uses right-handed coordinates. Reflect Z and reverse winding together.
   surfaceLoad?.abort();surfaces?.dispose();surfaces=null;
-  if(display){scene.remove(display,wire);geometry.dispose()}
+  if(display){scene.remove(display,wire,shapes,shapeLines);geometry.dispose();shapes.geometry.dispose()}
+  $('meshInfo').hidden=true;
   original=new Float32Array(model.xyz);xyz=original.slice();
   for(let i=2;i<xyz.length;i+=3)xyz[i]=original[i]=-original[i];
   altered.clear();
@@ -250,12 +262,13 @@ function remake(){
     point(value).toArray(xyz,i*3);altered.add(i);
   }
   partIndex=new Uint16Array(xyz.length/3);
-  const colors=new Float32Array(xyz.length),solidFaces=[],indices=[];
+  const colors=new Float32Array(xyz.length),solidFaces=[],indices=[],shapeFaces=[];
   const colorCache=new Map();
-  model.parts.forEach(([name,first,num,solid,offset,nFaces],part)=>{
+  model.parts.forEach(([name,first,num,solid,offset,nFaces,shape],part)=>{
     partIndex.fill(part,first,first+num);
     for(let i=offset;i<offset+nFaces;i++){
       const a=model.triangles[i*3],b=model.triangles[i*3+1],c=model.triangles[i*3+2];
+      if(shape){shapeFaces.push(a,c,b);continue}
       const id=model.materials[i];
       if(/^(sky_up|icon_)/i.test(model.palette[id]||''))continue;
       if(!colorCache.has(id))colorCache.set(id,tint(model.palette[id]||name,solid,id));
@@ -270,6 +283,14 @@ function remake(){
   geometry=new T.BufferGeometry();
   geometry.setAttribute('position',new T.BufferAttribute(xyz,3).setUsage(T.DynamicDrawUsage));
   geometry.setAttribute('color',new T.BufferAttribute(colors,3));
+  // Keep the original vertex indices for sculpting, picking and undo. Only the
+  // draw lists differ, so a hidden shape cannot obscure the textured surface.
+  const shell=new T.BufferGeometry();
+  shell.setAttribute('position',geometry.attributes.position);
+  shell.setIndex(shapeFaces);
+  shapes=new T.Mesh(shell,shapeMaterial);
+  shapeLines=new T.Mesh(shell,shapeWire);
+  shapes.renderOrder=1;shapeLines.renderOrder=2;
   display=new T.Mesh(geometry,material);wire=new T.Mesh(geometry,wires);
   display.castShadow=display.receiveShadow=true;
   sun.target.position.copy(point(model.bounds[0]).lerp(point(model.bounds[1]),.5));
@@ -277,10 +298,12 @@ function remake(){
   applyIndices();
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();geometry.boundingSphere.radius+=15;
-  scene.add(display,wire);
+  shell.boundingSphere=geometry.boundingSphere;
+  scene.add(display,wire,shapes,shapeLines);
   selected='Player';$('category').value='';makePins();
   buildRoute();spawn();updateStatus();
-  $('stats').textContent=(indices.length/3).toLocaleString('en-US')+' triangles';
+  $('stats').textContent=model.parts.length.toLocaleString('en-US')+' meshes · '+(model.triangles.length/3).toLocaleString('en-US')+' triangles';
+  $('shapeCount').textContent=model.parts.filter(p=>p[6]).length;
   loadSurfaces();
 }
 function updateStatus(){
@@ -293,6 +316,7 @@ async function load(key,obj={}){
   busy=true;finish();keys.clear();notice('Loading terrain…',0);
   try{
     const next=await get('scene/'+key);
+    if(next.parts[0]?.length<9)throw Error('Restart Editor 3D.cmd to load the updated mesh data.');
     if(obj.track&&(obj.source!==next.source||obj.track!==next.track||![1,2].includes(obj.version)))throw Error('The base track has changed. Restore any active variant first.');
     for(const [k,v] of Object.entries(obj.changes||{})){
       if(!validMarker(next,k,v))throw Error('Invalid positions.');
@@ -371,14 +395,63 @@ function cursor(e){
   const r=canvas.getBoundingClientRect();
   pointer.set((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2);hot=true;
 }
+function describeMesh(part){
+  const [name,,,,,count,shape,parent,id]=part;
+  return (shape?'Collision':'Mesh')+' #'+id+' · '+(parent?parent+' / ':'')+name+' · '+count+' triangles';
+}
+function listMeshes(){
+  const search=$('meshSearch').value.toLowerCase().trim();
+  const options=[];
+  model.parts.forEach((part,index)=>{
+    const text=describeMesh(part);
+    if(text.toLowerCase().includes(search))options.push(new Option(text,index));
+  });
+  $('meshList').replaceChildren(...options);
+  $('meshList').selectedIndex=options.length?0:-1;
+  $('goMesh').disabled=!options.length;
+}
+$('findMesh').onclick=()=>{
+  if(!model||busy)return;
+  finish();keys.clear();$('meshSearch').value='';listMeshes();$('finder').showModal();$('meshSearch').focus();
+};
+$('meshSearch').oninput=listMeshes;
+$('cancelFind').onclick=()=>$('finder').close();
+function goMesh(){
+  if($('meshList').selectedIndex<0)return;
+  const part=model.parts[Number($('meshList').value)];
+  const [,first,num,solid,,,shape]=part;
+  if(shape)$('shapes').checked=true;
+  if(!solid)$('coll').checked=false;
+  applyIndices();
+  const bounds=new T.Box3().setFromArray(xyz.subarray(3*first,3*(first+num)));
+  const center=bounds.getCenter(vec());
+  const distance=Math.max(1.4,bounds.getSize(vec()).length()*1.08);
+  camera.position.copy(center).addScaledVector(vec(1,.68,.44).normalize(),distance);
+  camera.lookAt(center);hot=true;
+  $('finder').close();canvas.focus();
+}
+$('meshList').ondblclick=$('goMesh').onclick=goMesh;
+$('finder').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();goMesh()}};
 function pick(){
   if(!model)return null;
   camera.updateMatrixWorld();ray.setFromCamera(pointer,camera);
   const hits=ray.intersectObject(display,false);
-  return hits.find(h=>!$('solid').checked||model.parts[partIndex[h.face.a]][3]);
+  const shell=shapes.visible?ray.intersectObject(shapes,false)[0]:null;
+  const partOf=hit=>model.parts[partIndex[hit.face.a]];
+  const near=hits[0];
+  const showShape=shell&&(!near||shell.distance<=near.distance+.12);
+  const meshText=near?describeMesh(partOf(near)):'';
+  const shapeText=showShape?describeMesh(partOf(shell)):'';
+  if($('meshName').textContent!==meshText)$('meshName').textContent=meshText;
+  if($('shapeInfo').textContent!==shapeText)$('shapeInfo').textContent=shapeText;
+  $('meshInfo').hidden=!near&&!showShape;
+  const brushActive=tool!=='fly'&&tool!=='objects';
+  const surface=brushActive&&$('solid').checked?hits.find(h=>partOf(h)[3]):near;
+  if(shell&&(!surface||shell.distance<surface.distance))return shell;
+  return surface;
 }
 function trackBrush(hit){
-  brush.visible=ring.visible=Boolean(hit)&&tool!=='fly';
+  brush.visible=ring.visible=Boolean(hit)&&tool!=='fly'&&tool!=='objects';
   if(!hit)return;
   brush.position.copy(hit.point);ring.position.copy(hit.point);
   brush.scale.setScalar(+$('radius').value);ring.scale.copy(brush.scale);
@@ -410,9 +483,12 @@ function sculpt(dt){
     center=hit.point;
   }
   let touched=0;
+  const solidOnly=$('solid').checked||$('coll').checked;
+  const isolate=$('isolate').checked;
   for(let i=0;i<xyz.length/3;i++){
     const part=partIndex[i],j=i*3;
-    if(($('solid').checked&&!model.parts[part][3])||($('isolate').checked&&part!==drag.part))continue;
+    if((solidOnly&&!model.parts[part][3])||(isolate&&part!==drag.part)||
+       (!shapes.visible&&model.parts[part][6]))continue;
     const prev=push?drag.initial:xyz;
     let x=prev[j],y=prev[j+1],z=prev[j+2];
     const distance=((x-center.x)**2+(y-center.y)**2+(z-center.z)**2)/(radius*radius);
@@ -467,7 +543,7 @@ function replay(redo=false){
 }
 canvas.oncontextmenu=e=>e.preventDefault();
 canvas.onpointerenter=()=>inside=true;
-canvas.onpointerleave=()=>{inside=false;trackBrush(null)};
+canvas.onpointerleave=()=>{inside=false;trackBrush(null);$('meshInfo').hidden=true};
 canvas.onpointerdown=e=>{
   if(!model||busy||drag||e.button===1)return;
   cursor(e);canvas.focus();canvas.setPointerCapture(e.pointerId);
@@ -503,7 +579,7 @@ canvas.onwheel=e=>{
   hot=true;
 };
 window.addEventListener('keydown',e=>{
-  if($('guide').open||e.target.matches('input[type=number],select'))return;
+  if($('guide').open||$('finder').open||e.target.matches('input[type=number],select'))return;
   if(e.ctrlKey||e.metaKey){
     if(['KeyZ','KeyY','KeyS'].includes(e.code)){
       e.preventDefault();
@@ -599,11 +675,12 @@ $('track').onchange=e=>{if(confirmed())load(e.target.value);else e.target.value=
 $('save').onclick=save;$('spawn').onclick=spawn;$('above').onclick=overhead;
 $('help').onclick=()=>{keys.clear();$('guide').showModal()};$('ok').onclick=()=>$('guide').close();
 $('undo').onclick=()=>replay();$('redo').onclick=()=>replay(true);
-for(const id of ['wire','coll','route','lights','textures'])$(id).onchange=()=>{
+for(const id of ['wire','coll','route','lights','textures','shapes'])$(id).onchange=()=>{
   if(model)applyIndices();
   if(id==='textures'&&$('textures').checked&&!surfaces&&model)loadSurfaces();
   hot=true;
 };
+$('opacity').oninput=()=>{if(model)applyIndices();hot=true};
 $('radius').oninput=$('power').oninput=sliders;
 $('solid').onchange=()=>hot=true;
 for(const btn of document.querySelectorAll('[data-tool]'))btn.onclick=()=>selectTool(btn.dataset.tool);
@@ -621,7 +698,7 @@ function frame(time){
     camera.position.y+=axis('KeyE','KeyQ')*speed;hot=true;
   }
   if(drag?.before)sculpt(dt);
-  else if(hot){trackBrush(inside&&!drag&&tool!=='fly'&&tool!=='objects'?pick():null);hot=false}
+  else if(hot){trackBrush(inside&&!drag?pick():null);hot=false}
   if(tool==='objects')positionPins();
   if(time-mapTime>70){drawMap();mapTime=time}
   sky.position.copy(camera.position);

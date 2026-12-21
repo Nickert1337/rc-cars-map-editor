@@ -27,6 +27,12 @@ The Checkpoints group contains `MARK` nodes. The editor orders `cp_1`, `cp_1_1` 
 
 `MESH` contains positions in `0x7411` and face records in `0x0617`. The separate `COLL` structure provides scene bounds and a collision grid. Terrain edits keep previous collision candidates and add candidates for new triangle bounds. The editor updates affected normals and bounds and adjusts absolute end offsets if the grid expands.
 
+## Collision shapes
+
+The spatial grid includes visual meshes as well as dedicated collision geometry. The editor uses the fifth 32-bit word of each mesh descriptor (`0x3408`, including the leading count) to distinguish them. In the ten tested scenes, bit `0x0800` identifies untextured collision shapes. Bit `0x20000` occurs on meshes with the `NC_` naming convention and the editor excludes these from collidable mesh filters. These interpretations are inferred from the files. A mesh without a texture alone is insufficient evidence of a collision shape.
+
+Country 1 contains 1,068 meshes with vertices. Of those, 121 are collision shapes comprising 4,291 triangles. Group `group107` contains the visible wagon `NC_telega` (888 triangles) and `CONSTR_telaga` (232 triangles). The two hay bales `SENO95` and `SENO96` belong to `group102`. Editing the visual mesh alone does not update the shape's vertices. The editor draws both from a shared position buffer with separate triangle lists.
+
 ## Preview and projects
 
 `GLTX` nodes describe embedded or named textures. A separate 32-bit helper uses the installed game library for named images. The editor transfers pixels to the browser in memory. Each face can reference separate UVs for the base layer, baked lighting, mask and second base layer. Render vertices split at UV seams and retain their original position indices so the brush and undo history can update every occurrence.

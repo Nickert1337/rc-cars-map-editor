@@ -32,6 +32,12 @@ p{font-size:12px;color:var(--dim);line-height:1.5;margin:8px 0 0}
 #dirty{font-size:12px;color:#c5d8e0}#dirty span{color:var(--gold)}
 #stats,#textureStatus{color:#d5e4ec;font-size:12px}
 #textureStatus{color:#a6dacd;margin:3px 0 7px}
+#shapes,#opacity{accent-color:#42d7ef}
+#opacityValue,#shapeCount,#shapeInfo{color:#69e4fa}
+#meshInfo{bottom:59px;left:50%;transform:translateX(-50%);pointer-events:none;max-width:45vw;font-size:12px;padding:8px 13px;line-height:1.55;overflow-wrap:anywhere}
+#meshSearch,#meshList{background:#263c49;color:white;border:1px solid var(--line);border-radius:6px;padding:8px;width:100%;margin-bottom:10px}
+#meshList{font:13px Consolas,monospace}
+#finder{width:min(470px,90vw)}
 @media(max-height:920px){aside.panel{padding:12px 14px}#tools button{padding:6px 2px}h2{margin-bottom:6px}label{margin:6px 0}hr{margin:8px 0}i{font-size:19px;line-height:20px}}
 dialog{background:#142631;border-radius:16px;color:white;border:1px solid #587481;padding:25px;max-width:470px}dialog::backdrop{background:#071118aa}dialog p{font-size:14px;margin:12px 0 18px}dialog strong{color:var(--gold)}
 @media(max-width:1100px){.brand span,#dirty{display:none}header{gap:5px;padding:0 10px}footer{gap:7px;font-size:11px}aside{width:205px;left:10px}#map{width:165px}#mini{height:119px}}
@@ -102,6 +108,9 @@ dialog{background:#142631;border-radius:16px;color:white;border:1px solid #58748
 <label><input type="checkbox" id="route" checked>Route and gates</label>
 <label><input type="checkbox" id="wire">Wireframe</label>
 <label><input type="checkbox" id="coll">Collision meshes only</label>
+<label><input type="checkbox" id="shapes" checked>Collision shapes <output id="shapeCount"></output></label>
+<label for="opacity">Shape opacity <output id="opacityValue"></output></label>
+<input id="opacity" type="range" min="5" max="100" step="5" value="20">
 <div id="stats"></div></aside>
 <div id="map" class="panel"><h2>Minimap</h2><canvas id="mini" width="370" height="320" title="Click to fly here"></canvas><div id="coords"></div></div>
 <section id="game" class="panel"><h2>Playtest</h2>
@@ -110,7 +119,12 @@ dialog{background:#142631;border-radius:16px;color:white;border:1px solid #58748
 <button id="test" disabled>Test via Steam</button>
 <button id="restore" disabled>Restore original</button>
 </section>
-<div id="viewButtons"><button id="spawn">Go to start</button><button id="above">Top view</button></div>
+<div id="meshInfo" class="panel" hidden><div id="meshName"></div><div id="shapeInfo"></div></div>
+<div id="viewButtons"><button id="findMesh">Find mesh</button><button id="spawn">Go to start</button><button id="above">Top view</button></div>
+<dialog id="finder"><h2>Find mesh</h2>
+<input id="meshSearch" type="search" aria-label="Search meshes" placeholder="Search by mesh name, group or ID" autocomplete="off">
+<select id="meshList" size="10" aria-label="Matching meshes"></select>
+<div class="row"><button id="cancelFind">Cancel</button><button class="primary" id="goMesh">Go to mesh</button></div></dialog>
 <footer><span><kbd>W A S D</kbd> Fly</span><span><kbd>Right drag</kbd> Look around</span>
 <span><kbd>Q E</kbd> Down / up</span><span><kbd>Shift</kbd> Faster</span><span><kbd>Wheel</kbd> Forward / back</span><span><kbd>F</kbd> Focus</span></footer>
 <div id="toast">Loading scene…</div>
@@ -118,6 +132,7 @@ dialog{background:#142631;border-radius:16px;color:white;border:1px solid #58748
 <p>Fly with WASD and hold the right mouse button to look around. Click the minimap to jump to a location. Press F to fly to the surface under the pointer.</p>
 <p>Select a brush and hold the left mouse button to edit. Turn on Wireframe to see individual vertices. Move shifts terrain horizontally. Coincident vertices move together unless you isolate a mesh.</p>
 <p>Use <strong>Objects</strong> to select a checkpoint, waypoint, player start or world object. Drag a pin to keep its height or Shift-click to place it on a surface. Edit coordinates and rotation with <strong>Apply values</strong>.</p>
+<p>Hover over scenery to identify a mesh. <strong>Find mesh</strong> takes you to a named part or group. Cyan surfaces are separate collision shapes. Adjust their opacity or hide them with <strong>Collision shapes</strong>. Ordinary terrain may also block cars.</p>
 <p>Save your JSON project. Quit the game and choose <strong>Apply to game</strong>. Use <strong>Test via Steam</strong> and click Play in Steam. After testing, quit the game and choose <strong>Restore original</strong>.</p>
 <p>Terrain editing is experimental. Applying changes updates the collision index. Checkpoints, AI paths, baked lighting and shortcut zones stay as authored.</p>
 <button class="primary" id="ok">Back to editor</button></dialog>

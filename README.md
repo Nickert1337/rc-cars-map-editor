@@ -44,6 +44,14 @@ python fly.py
 
 ![Urban 1 from above with the world object filter and Banka1 selected](docs/screenshots/objects.png)
 
+## Inspect scenery and collision shapes
+
+Hover over scenery to see the mesh name, parent group, ID and triangle count. Use **Find mesh** to search these details and fly to a part. Static scenery can consist of multiple meshes. These are separate from movable markers in **Objects**.
+
+On **Country 1**, search for `group107` and choose **Go to mesh**. The wooden wagon has a detailed visible mesh and a simpler collision shape. The two hay bales belong to another group. The cyan overlay starts at 20% opacity. Use **Shape opacity** to adjust it or turn off **Collision shapes** to hide these surfaces and exclude them from brush edits. **Collision meshes only** filters out decorative meshes. Normal textured surfaces such as roads can also be solid.
+
+![The visible wagon and its translucent cyan collision shape on Country 1](docs/screenshots/collision.png)
+
 ## Play and restore
 
 **Back up your original track before experimenting.** Applying a project changes an existing track on disk. The editor needs write access to the game directory for this step.
@@ -74,4 +82,4 @@ python -m unittest discover -v
 npm.cmd run screenshots
 ```
 
-The full suite needs the local game and the 32-bit texture helper. Review the three images in `docs/screenshots` and commit updated images with the change. Keep local projects, recovery files, Steam configuration, game data and run reports out of Git.
+The full suite needs the local game and the 32-bit texture helper. Review the images in `docs/screenshots` and commit updated images with the change. Keep local projects, recovery files, Steam configuration, game data and run reports out of Git.

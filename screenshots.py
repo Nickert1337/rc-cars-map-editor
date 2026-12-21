@@ -96,6 +96,41 @@ def exercise(page, url):
     page.click("#objectMode")
     page.select_option("#category", "Object")
     capture("objects")
+
+    page.click("#terrainMode")
+    with page.expect_response(lambda r: r.url.endswith("/surfaces/Country_1")):
+        page.select_option("#track", "Country_1")
+    ready("Country_1")
+    page.click("#findMesh")
+    page.fill("#meshSearch", "group107")
+    assert page.locator("#meshList option").count() == 2
+    page.click("#goMesh")
+    page.mouse.move(720, 460)
+    page.wait_for_function("() => document.querySelector('#shapeInfo').textContent.includes('CONSTR_telaga')")
+    assert "NC_telega" in page.inner_text("#meshName")
+    assert page.inner_text("#shapeCount") == "121"
+    page.wait_for_timeout(350)
+    page.screenshot(path=OUT / "collision.png")
+    shell = page.screenshot(clip=clip)
+    page.uncheck("#shapes")
+    assert page.is_disabled("#opacity")
+    page.mouse.move(720, 460)
+    page.wait_for_timeout(350)
+    assert not page.inner_text("#shapeInfo")
+    assert "NC_telega" in page.inner_text("#meshName")
+    assert page.screenshot(clip=clip) != shell
+    page.check("#shapes")
+    page.locator("#opacity").press("End")
+    page.wait_for_timeout(350)
+    assert page.inner_text("#opacityValue") == "100%"
+    assert page.screenshot(clip=clip) != shell
+    page.check("#coll")
+    page.uncheck("#textures")
+    page.mouse.move(720, 460)
+    page.wait_for_timeout(350)
+    assert "CONSTR_telaga" in page.inner_text("#shapeInfo")
+    assert "NC_telega" not in page.inner_text("#meshName")
+    assert "0 vertices" in page.inner_text("#dirty")
     assert not errors, errors
 
 

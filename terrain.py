@@ -9,6 +9,11 @@ import tempfile
 import numpy as np
 from circuits import chunks, scene, check
 
+# Observed MESH descriptor bits in the Steam scenes. The spatial grid also
+# indexes visual meshes, including NC_ siblings of separate CONSTR_ shapes.
+COLLISION_SHAPE = 0x0800
+NO_COLLISION = 0x20000
+
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
@@ -31,6 +36,7 @@ class World:
     def __init__(self, data):
         self.data = data
         self.parts = []
+        self.parents = []
         self.materials = {}
         self.count = 0
         for path,kind,name,fields in scene(data):
@@ -42,6 +48,7 @@ class World:
                 continue
             mid = int(array(data,fields,0x3408,"<u4")[1])
             check(mid == len(self.parts))
+            self.parents.append(path[-1] if path else "")
             xyz = array(data,fields,0x7411,skip=4).reshape(-1,3) if 0x7411 in fields else np.empty((0,3))
             self.parts.append((name,fields,self.count,xyz))
             self.count += len(xyz)
@@ -64,7 +71,11 @@ class World:
                 materials.append(mat)
             tri = np.asarray(triangles,dtype=np.int32)
             check(tri.size and tri.max()<len(pts))
-            parts.append([name,start,len(pts),mid in self.solid,len(indices)//3,len(tri)])
+            flags = int(array(self.data,fields,0x3408,"<u4")[4])
+            collidable = mid in self.solid and not (flags & NO_COLLISION)
+            shape = bool(flags & COLLISION_SHAPE) and mid in self.solid
+            parts.append([name,start,len(pts),collidable,len(indices)//3,len(tri),
+                          shape,self.parents[mid],mid])
             positions.extend(pts.ravel().tolist())
             indices.extend((tri+start).ravel().tolist())
         return dict(track=track.path.name, source=track.digest, parts=parts, xyz=positions,

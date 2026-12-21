@@ -38,6 +38,20 @@ class SurfaceTests(unittest.TestCase):
                 self.assertEqual(total, expected)
                 ids = np.frombuffer(buffer, "<i2", count * 4, 12).reshape(count, 4)
                 self.assertTrue(np.any(ids[:, 1] >= 0))
+                shapes = [part for part in model["parts"] if part[6]]
+                self.assertTrue(shapes)
+                for mesh, _, _, solid, start, size, _, _, mid in shapes:
+                    self.assertTrue(solid, mesh)
+                    self.assertTrue((ids[start:start+size, 0] == -1).all(), (mid, mesh))
+                if name == "Country_1":
+                    self.assertEqual(len(shapes), 121)
+                    self.assertEqual(sum(part[5] for part in shapes), 4291)
+                    self.assertEqual([(p[0], p[3], p[5], p[6]) for p in model["parts"] if p[7] == "group107"],
+                                     [("CONSTR_telaga", True, 232, True), ("NC_telega", False, 888, False)])
+                if name == "Beach_1":
+                    # Missing textures alone must never reclassify a mesh.
+                    self.assertTrue(any(not p[6] and (ids[p[4]:p[4]+p[5], 0] == -1).all()
+                                        for p in model["parts"]))
                 coords = np.frombuffer(buffer, "<f4", count * 24, 12 + ids.nbytes)
                 self.assertTrue(np.isfinite(coords).all())
                 offset = 12 + ids.nbytes + coords.nbytes

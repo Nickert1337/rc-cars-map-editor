@@ -69,7 +69,8 @@ export async function fetchSurfaces(key,model,xyz,renderer,signal){
   const fallback=new T.DataTexture(new Uint8Array([184,173,149,255]),1,1);
   fallback.needsUpdate=true;
   const batches=new Map();
-  for(const [,first,num,solid,begin,length] of model.parts){
+  for(const [,,,solid,begin,length,shape] of model.parts){
+    if(shape)continue;
     for(let i=begin;i<begin+length;i++){
       const [base,lm,alpha,layer]=ids.subarray(i*4,i*4+4);
       if(/^sky_up/i.test(model.palette[base]||''))continue;
