@@ -3,6 +3,8 @@ import {fetchSurfaces} from './surfaces.js';
 import {createHierarchy} from './hierarchy.js';
 import {createHandles} from './handles.js';
 import {clearStart} from './spawn.js';
+import {examples,makeCity} from './city.js';
+import {citySurfaces} from './city-art.js';
 const $=id=>document.getElementById(id);
 const vec=(...a)=>new T.Vector3(...a);
 const clamp=T.MathUtils.clamp;
@@ -23,10 +25,12 @@ scene.fog=new T.FogExp2(0xbed9e6,0.004);
 const sky=new T.Mesh(new T.SphereGeometry(640,36,24),new T.ShaderMaterial({
   side:T.BackSide,depthWrite:false,
   vertexShader:'varying float h; void main(){ h=normalize(position).y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-  fragmentShader:'varying float h; void main(){ gl_FragColor=vec4(mix(vec3(.86,.91,.94),vec3(.31,.63,.87),smoothstep(-.06,.45,h)),1.); }'
+  uniforms:{night:{value:false}},
+  fragmentShader:'varying float h; uniform bool night; void main(){ float t=smoothstep(-.06,.45,h); gl_FragColor=vec4(night?mix(vec3(.29,.26,.45),vec3(.025,.055,.16),t):mix(vec3(.86,.91,.94),vec3(.31,.63,.87),t),1.); }'
 }));
 scene.add(sky);
-scene.add(new T.HemisphereLight(0xfff9ea,0x8292a5,1.66));
+const ambient=new T.HemisphereLight(0xfff9ea,0x8292a5,1.66);
+scene.add(ambient);
 const sun=new T.DirectionalLight(0xffefcf,2.1);
 sun.position.set(-80,145,60);scene.add(sun);
 renderer.shadowMap.enabled=true;
@@ -207,6 +211,10 @@ $('pickMode').onchange=()=>{hierarchy.clear();canvas.focus()};
 function buildRoute(){
   releaseRoute();
   const pts=model.route.map(n=>point(marker(n)).add(vec(0,.27,0)));
+  if(model.demo){
+    course=new T.CatmullRomCurve3(pts,true);
+    $('course').textContent=Math.round(course.getLength())+' units · '+model.route.filter(n=>model.types[n]==='Gate').length+' gates';
+  }
   const line=new T.LineLoop(new T.BufferGeometry().setFromPoints(pts),new T.LineDashedMaterial({color:0x42ffde,dashSize:.7,gapSize:.32,transparent:true,opacity:.92}));
   line.computeLineDistances();route.add(line);
   model.route.forEach((name,i)=>{
@@ -223,7 +231,7 @@ function buildRoute(){
 }
 function applyIndices(){
   geometry.setIndex($('coll').checked?collisionIndices:fullIndices);
-  wire.visible=$('wire').checked;route.visible=$('route').checked;
+  wire.visible=$('wire').checked;route.visible=$('route').checked&&!riding;
   shapes.visible=$('shapes').checked;
   shapeLines.visible=shapes.visible&&wire.visible;
   $('opacity').disabled=!shapes.visible;
@@ -236,7 +244,7 @@ function applyIndices(){
     surfaces.update($('coll').checked,$('lights').checked);
   }
   $('lights').disabled=!textured;
-  renderer.shadowMap.enabled=!textured;
+  renderer.shadowMap.enabled=model.demo?$('lights').checked:!textured;
   renderer.shadowMap.needsUpdate=true;
 }
 async function loadSurfaces(){
@@ -244,7 +252,7 @@ async function loadSurfaces(){
   const request=surfaceLoad=new AbortController();
   $('textureStatus').textContent='Loading textures…';
   try{
-    const result=await fetchSurfaces(current,model,xyz,renderer,request.signal);
+    const result=model.demo?citySurfaces(model,xyz):await fetchSurfaces(current,model,xyz,renderer,request.signal);
     if(request.signal.aborted){result.dispose();return}
     surfaces=result;
     scene.add(surfaces.mesh);
@@ -259,6 +267,20 @@ async function loadSurfaces(){
 function remake(){
   // RC Cars and Three.js share the same world axes and triangle order.
   surfaceLoad?.abort();surfaces?.dispose();surfaces=null;
+  $('demo').hidden=!model.demo;$('playtest').hidden=!!model.demo;
+  $('demoTitle').textContent=model.demo||'';
+  $('textureLabel').textContent=model.demo?'City textures':'Game textures';
+  $('lightLabel').textContent=model.demo?'Shadows':'Baked lighting';
+  sky.material.uniforms.night.value=!!model.night;
+  scene.fog.color.setHex(model.night?0x373566:0xbed9e6);
+  scene.fog.density=model.demo ? .012 : .004;
+  ambient.color.setHex(model.night?0x7797e8:0xfff9ea);
+  ambient.intensity=model.night?1.05:1.66;
+  sun.color.setHex(model.night?0x94bbff:0xffefcf);
+  sun.intensity=model.night?1.45:2.1;
+  const span=model.demo?46:102;
+  Object.assign(sun.shadow.camera,{left:-span,right:span,top:span,bottom:-span});
+  sun.shadow.camera.updateProjectionMatrix();
   if(display){scene.remove(display,wire,shapes,shapeLines);geometry.dispose();shapes.geometry.dispose()}
   $('meshInfo').hidden=true;
   original=new Float32Array(model.xyz);xyz=original.slice();
@@ -302,7 +324,7 @@ function remake(){
   display=new T.Mesh(geometry,material);wire=new T.Mesh(geometry,wires);
   display.castShadow=display.receiveShadow=true;
   sun.target.position.copy(point(model.bounds[0]).lerp(point(model.bounds[1]),.5));
-  sun.position.copy(sun.target.position).add(vec(-80,145,60));
+  sun.position.copy(sun.target.position).add(model.demo?vec(-46,126,78):vec(-80,145,60));
   applyIndices();
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();geometry.boundingSphere.radius+=15;
@@ -325,7 +347,8 @@ async function load(key,obj={}){
   if(busy)return;
   busy=true;finish();keys.clear();notice('Loading terrain…',0);
   try{
-    const next=await get('scene/'+key);
+    stopRide();
+    const next=Object.hasOwn(examples,key)?makeCity(key):await get('scene/'+key);
     if(!next.tree||next.parts[0]?.length<9)throw Error('Restart Editor 3D.cmd to load the updated mesh data.');
     if(obj.track&&(obj.source!==next.source||obj.track!==next.track||![1,2].includes(obj.version)))throw Error('The base track has changed. Restore any active variant first.');
     for(const [id,value] of Object.entries(obj.labels||{})){
@@ -339,6 +362,7 @@ async function load(key,obj={}){
       if(!/^\d+$/.test(key)||+key>=next.xyz.length/3||!Array.isArray(v)||v.length!==3||!v.every(Number.isFinite)
          ||vec(...v).distanceTo(vec().fromArray(next.xyz,3*Number(key)))>12.001)throw Error('Invalid terrain edit.');
     }
+    if(!!next.demo!==!!model?.demo)$('route').checked=!next.demo;
     model=next;current=key;project={...obj,changes:{...obj.changes},labels:{...obj.labels}};dirty=false;history=[];future=[];
     remake();$('toast').hidden=true;
   }catch(e){notice('Could not load track. '+e.message,0);console.error(e);fetch('scene-error').catch(()=>{})}
@@ -346,18 +370,26 @@ async function load(key,obj={}){
 }
 function spawn(){
   if(!model)return;
+  stopRide();
   hot=true;
   const start=point(marker('Player')),dest=point(marker(model.route[1]));
+  if(model.demo){
+    const canal=current==='City_1';
+    camera.position.copy(start).add(canal?vec(-1.6,3.98,1.7):vec(0,1.38,1.7));
+    camera.lookAt(vec(canal ? -.42 : model.night ? .93 : 0,2.1,canal?2:0));
+    return;
+  }
   const forward=dest.clone().sub(start).setY(0).normalize();
   camera.position.copy(start).addScaledVector(forward,-4).add(vec(0,3.8,0));
   camera.lookAt(start.clone().addScaledVector(forward,6).add(vec(0,.4,0)));
 }
 function overhead(){
   if(!model)return;
+  stopRide();
   hot=true;
   const [a,b]=model.bounds;
   const center=point(a).lerp(point(b),.5);
-  camera.position.copy(center);camera.position.y+=Math.max(b[0]-a[0],b[2]-a[2])*.92;
+  camera.position.copy(center);camera.position.y+=Math.max(b[0]-a[0],b[2]-a[2])*(model.demo?1.08:.92);
   camera.rotation.set(-1.569,0,0,'YXZ');
 }
 function drawMap(){
@@ -379,6 +411,7 @@ function drawMap(){
   ctx.beginPath();ctx.moveTo(0,-16);ctx.lineTo(10,11);ctx.lineTo(0,6);ctx.lineTo(-10,11);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
   $('coords').textContent='X '+pos.x.toFixed(1)+'   Y '+pos.y.toFixed(1)+'   Z '+pos.z.toFixed(1);
   mini.onclick=e=>{
+    stopRide();
     const r=mini.getBoundingClientRect();
     camera.position.set(mx+((e.clientX-r.left)*370/r.width-185)/k,hi[1]+4,mz+((e.clientY-r.top)*320/r.height-160)/k);
     camera.rotation.set(-1.39,0,0,'YXZ');
@@ -446,6 +479,7 @@ function goMesh(){
   focusParts(bounds,[part]);
 }
 function focusParts(bounds,parts){
+  stopRide();
   if(parts.some(part=>part[6]))$('shapes').checked=true;
   if(parts.some(part=>!part[3]))$('coll').checked=false;
   applyIndices();
@@ -709,7 +743,7 @@ function save(){
   link.href=URL.createObjectURL(new Blob([JSON.stringify(output)],{type:'application/json'}));
   link.download=current+'-3D.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),10000);
   dirty=false;updateStatus();
-  notice(altered.size||Object.keys(project.changes).length?'Project downloaded. Use Apply to game when ready to test.':'Project downloaded. Display names stay in the project.',5000);
+  notice(model.demo?'City project downloaded. Reopen it with Open project.':altered.size||Object.keys(project.changes).length?'Project downloaded. Use Apply to game when ready to test.':'Project downloaded. Display names stay in the project.',5000);
 }
 function confirmed(){return !dirty||confirm('Discard unsaved changes?')}
 function quickSpawn(){
@@ -743,7 +777,7 @@ function locked(){return !!(state.active||state.watching||sending)}
 function updateGame(){
   hierarchy.setLocked(locked()||busy);
   const edited=altered.size||Object.keys(project.changes||{}).length;
-  const blocked=busy||sending||state.watching;
+  const blocked=busy||sending||state.watching||!!model?.demo;
   $('quick').disabled=blocked||!model||!!state.active;
   previewStart();
   $('apply').disabled=blocked||!model||!!state.active||!edited||dirty;
@@ -768,7 +802,7 @@ async function syncState(){
   if(state.watching)poll=setTimeout(()=>syncState().catch(report),900);
 }
 async function command(name){
-  if(sending||busy||state.watching)return;
+  if(sending||busy||state.watching||model?.demo)return;
   finish();keys.clear();
   const spawn=name==='quick'?quickSpawn()?.start:undefined;
   if(name==='quick'&&!spawn){notice('Aim the center of the view at open ground with room for the car and a clear path ahead.');return}
@@ -816,12 +850,41 @@ $('opacity').oninput=()=>{if(model)applyIndices();hot=true};
 $('radius').oninput=$('power').oninput=sliders;
 $('solid').onchange=()=>hot=true;
 for(const btn of document.querySelectorAll('[data-tool]'))btn.onclick=()=>selectTool(btn.dataset.tool);
-let last=0,mapTime=0,painted=false;
+let last=0,mapTime=0,painted=false,course,riding=false,distance=0;
+function stopRide(){
+  if(!riding)return;
+  riding=false;hot=true;
+  $('ride').textContent='Preview lap';$('rideProgress').hidden=true;
+  route.visible=$('route').checked;
+}
+$('ride').onclick=()=>{
+  if(riding){stopRide();return}
+  if(!model?.demo||busy||course.getLength()<1)return;
+  finish();keys.clear();hierarchy.clear();selectTool('scene');
+  riding=true;distance=0;route.visible=false;
+  $('ride').textContent='Stop preview';$('rideProgress').hidden=false;
+};
+canvas.addEventListener('pointerdown',stopRide,true);
+canvas.addEventListener('wheel',stopRide,true);
+window.addEventListener('keydown',stopRide,true);
+document.querySelector('aside').addEventListener('pointerdown',stopRide,true);
+function ride(dt){
+  const length=course.getLength();
+  distance+=dt*5.5;
+  const t=Math.min(1,distance/length);
+  camera.position.copy(course.getPointAt(t));camera.position.y+=.36;
+  const aim=course.getPointAt((t+2.7/length)%1);
+  aim.y+=.5;
+  camera.lookAt(aim);
+  $('rideProgress').value=t;
+  if(t===1)stopRide();
+}
 function frame(time){
   requestAnimationFrame(frame);
   const dt=clamp((time-last)/1000,0,.06);last=time;
   if(!model||busy)return;
-  if(!hot && !keys.size && !drag && time-mapTime<66)return;
+  if(riding)ride(dt);
+  else if(!hot && !keys.size && !drag && time-mapTime<66)return;
   const speed=dt*((keys.has('ShiftLeft')||keys.has('ShiftRight'))?30:8);
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
   if(keys.size){
@@ -845,8 +908,13 @@ function frame(time){
 async function init(){
   const {maps,initial}=await get('catalog');
   for(const name of maps)$('track').add(new Option(name.replace('_',' '),name));
+  const demos=document.createElement('optgroup');demos.label='Amsterdam · Examples';
+  for(const [key,title] of Object.entries(examples)){
+    demos.append(new Option(key.replace('_',' ')+' · '+title,key));
+  }
+  $('track').append(demos);
   await syncState();
-  const key=maps.find(k=>k.toLowerCase()+'.sb'===(state.active||initial?.track)?.toLowerCase())||maps[0];
+  const key=[...maps,...Object.keys(examples)].find(k=>k.toLowerCase()+'.sb'===(state.active||initial?.track)?.toLowerCase())||maps[0];
   sliders();
   await load(key,state.active?{}:initial||{});
   selectTool(model?'scene':'fly');

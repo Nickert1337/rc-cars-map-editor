@@ -43,6 +43,10 @@ Each selected group expands to its descendant geometry. The editor combines thes
 
 ## Preview and projects
 
+The three City examples are generated in the browser. Each object owns a contiguous range in the editable position buffer, and the renderer groups triangle indices by material. Editing a vertex therefore updates the textured view, picking and wireframe together. The example's project key uses the same naming convention as an installed scene. For example, `City_1.sb` identifies the Canal Loop generator and has no corresponding file on disk. The server only accepts game commands for its installed scene catalog.
+
+The City project source is a layout version. Increment it whenever a change affects the baseline geometry, vertex order, marker names or tree IDs. Keep generation deterministic so saved vertex indices continue to refer to the correct meshes. The example preview interpolates the route with a closed Catmull–Rom curve. Browser checks sample 500 positions per course against solid triangles using a small box at camera height.
+
 `GLTX` nodes describe embedded or named textures. A separate 32-bit helper uses the installed game library for named images. The editor transfers pixels to the browser in memory. Each face can reference separate UVs for the base layer, baked lighting, mask and second base layer. Render vertices split at UV seams and retain their original position indices so the brush and undo history can update every occurrence.
 
 Version 1 JSON stores marker changes, the scene filename and the SHA-256 digest of the source scene. Version 2 also supports a terrain dictionary keyed by original vertex index and an optional `labels` dictionary keyed by mesh descriptor ID. These display names are editor metadata. Applying a variant preserves the original game names. The editor validates coordinates and checks the source digest before applying a variant. The recovery journal is separate from the shareable project.

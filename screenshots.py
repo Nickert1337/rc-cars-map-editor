@@ -177,6 +177,69 @@ def exercise_tree(page):
     assert "0 vertices" in page.inner_text("#dirty")
 
 
+def exercise_city(page, ready, capture):
+    # Check the swept route against the actual meshes, including bridge decks.
+    conflicts = page.evaluate("""async () => {
+        const {makeCity,examples}=await import('./city.js');
+        const T=await import('./three.module.min.js');
+        const hits=new Set();
+        for(const key of Object.keys(examples)){
+            const m=makeCity(key);
+            const path=new T.CatmullRomCurve3(m.route.map(n=>new T.Vector3().fromArray(m.markers[n])),true);
+            const solids=m.parts.filter(part=>part[3]).map(([name,first,num,,start,count])=>{
+                const bounds=new T.Box3().setFromArray(m.xyz.slice(3*first,3*(first+num)));
+                return {name,bounds,start,count};
+            });
+            const tri=new T.Triangle(),box=new T.Box3(),pos=new T.Vector3(),size=new T.Vector3(.86,.61,.86);
+            for(let i=0;i<500;i++){
+                path.getPointAt(i/500,pos);
+                pos.y+=.36;
+                box.setFromCenterAndSize(pos,size);
+                for(const {name,bounds,start,count} of solids){
+                    if(!box.intersectsBox(bounds))continue;
+                    for(let j=3*start;j<3*(start+count);j+=3){
+                        tri.a.fromArray(m.xyz,3*m.triangles[j]);
+                        tri.b.fromArray(m.xyz,3*m.triangles[j+1]);
+                        tri.c.fromArray(m.xyz,3*m.triangles[j+2]);
+                        if(box.intersectsTriangle(tri)){hits.add(key+' '+name);break}
+                    }
+                }
+            }
+        }
+        return [...hits];
+    }""")
+    assert not conflicts, conflicts
+    for i, title in enumerate(("Canal Loop", "Market Square", "Last Tram"), 1):
+        key = f"City_{i}"
+        page.click("#sceneMode")
+        page.select_option("#track", key)
+        ready(key)
+        assert page.inner_text("#demoTitle") == title
+        assert page.is_hidden("#playtest") and page.is_disabled("#apply") and page.is_disabled("#quick")
+        capture("city-" + str(i))
+        page.click("#ride")
+        page.wait_for_function("() => document.querySelector('#rideProgress').value > 0.01")
+        page.keyboard.press("Escape")
+        assert page.is_hidden("#rideProgress")
+    page.click("#sceneMode")
+    page.fill("#sceneSearch", "Blue tram")
+    page.locator("#sceneTree .label").filter(has_text="Blue tram").click()
+    page.fill("#moveX", ".3")
+    page.click("#changeMesh button[type=submit]")
+    with page.expect_download() as downloaded:
+        page.click("#save")
+    project = json.loads(downloaded.value.path().read_bytes())
+    assert project["track"] == "City_3.sb" and project["terrain"]
+    page.select_option("#track", "City_1")
+    ready("City_1")
+    page.set_input_files("#file", downloaded.value.path())
+    ready("City_3")
+    assert str(len(project["terrain"])) + " vertices" in page.inner_text("#dirty")
+    page.select_option("#track", "Beach_1")
+    ready("Beach_1")
+    assert page.is_visible("#playtest") and page.is_enabled("#quick")
+
+
 def exercise(page, url):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -333,6 +396,7 @@ def exercise(page, url):
     page.check("#textures")
     page.locator("#opacity").evaluate("el => { el.value = 20; el.dispatchEvent(new Event('input')) }")
     exercise_tree(page)
+    exercise_city(page, ready, capture)
     assert not errors, errors
 
 

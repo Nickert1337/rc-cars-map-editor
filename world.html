@@ -56,6 +56,9 @@ dialog{background:#142631;border-radius:16px;color:white;border:1px solid #58748
 #gameStatus{color:var(--gold);font-size:13px;margin:9px 0}
 #game{top:330px;right:18px;width:212px;max-height:calc(100vh - 438px);overflow:auto;scrollbar-width:thin}
 #game button{width:100%;margin-top:5px}
+#demoTitle{margin:0 0 6px;font-size:18px;color:var(--gold)}
+#demo p{margin:8px 0}
+#rideProgress{width:100%;height:5px;accent-color:var(--gold)}
 #quickHint{font-size:12px;color:var(--dim);text-align:center;margin:5px 0 8px}
 #target{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:3;color:var(--gold);width:24px;height:24px;border:2px solid;border-radius:50%;box-shadow:0 0 0 1px #111, inset 0 0 0 1px #111}
 #target:after{content:'';position:absolute;inset:7px;border-radius:50%;background:currentColor;box-shadow:0 0 0 1px #111}
@@ -186,8 +189,8 @@ aside.browsing{width:min(330px,38vw)}
 <label><input type="checkbox" id="isolate">Selected mesh only</label>
 </section>
 <hr><h2>View</h2>
-<label><input type="checkbox" id="textures" checked>Game textures</label>
-<label><input type="checkbox" id="lights" checked>Baked lighting</label>
+<label><input type="checkbox" id="textures" checked><span id="textureLabel">Game textures</span></label>
+<label><input type="checkbox" id="lights" checked><span id="lightLabel">Baked lighting</span></label>
 <div id="textureStatus" role="status"></div>
 <label><input type="checkbox" id="route" checked>Route and gates</label>
 <label><input type="checkbox" id="wire">Wireframe</label>
@@ -197,7 +200,17 @@ aside.browsing{width:min(330px,38vw)}
 <input id="opacity" type="range" min="5" max="100" step="5" value="20">
 <div id="stats"></div></aside>
 <div id="map" class="panel"><h2>Minimap</h2><canvas id="mini" width="370" height="320" title="Click to fly here"></canvas><div id="coords"></div></div>
-<section id="game" class="panel"><h2>Playtest</h2>
+<section id="game" class="panel">
+<div id="demo" hidden>
+  <h2>Amsterdam · Example</h2>
+  <h3 id="demoTitle"></h3>
+  <div id="course"></div>
+  <button id="ride" class="primary">Preview lap</button>
+  <progress id="rideProgress" max="1" value="0" hidden></progress>
+  <p>Free flight with WASD. Press Esc to stop the camera.</p>
+  <hr><p>Editor only. Save edits as a project. Game export is unavailable.</p>
+</div>
+<div id="playtest"><h2>Playtest</h2>
 <button id="quick" class="primary" aria-describedby="quickHint" title="Temporarily apply current edits and launch RC Cars. Quit to restore." disabled>Test quick</button>
 <div id="quickHint">Start near view center</div>
 <hr>
@@ -205,6 +218,7 @@ aside.browsing{width:min(330px,38vw)}
 <button id="apply" disabled>Apply to game</button>
 <button id="test" disabled>Test via Steam</button>
 <button id="restore" disabled>Restore original</button>
+</div>
 </section>
 <div id="meshInfo" class="panel" hidden><div id="meshName"></div><div id="shapeInfo"></div></div>
 <div id="viewButtons"><button id="findMesh">Find mesh</button><button id="spawn">Go to start</button><button id="above">Top view</button></div>
@@ -222,6 +236,7 @@ aside.browsing{width:min(330px,38vw)}
 <span><kbd>Q E</kbd> Down / up</span><span><kbd>Shift</kbd> Faster</span><span><kbd>Wheel</kbd> Forward / back</span><span><kbd>F</kbd> Focus</span></footer>
 <div id="toast">Loading scene…</div>
 <dialog id="guide"><strong>Test your track</strong>
+<p>Under <strong>Amsterdam · Examples</strong>, choose a City track and click <strong>Preview lap</strong> to follow the route at car height. Press Esc to stop. City projects are editable in the browser and cannot be installed in RC Cars.</p>
 <p>Fly with WASD and hold the right mouse button to look around. Click the minimap to jump to a location. Press F to fly to the surface under the pointer.</p>
 <p>Select a brush and hold the left mouse button to edit. Turn on Wireframe to see individual vertices. Move shifts terrain horizontally. Coincident vertices move together unless you isolate a mesh.</p>
 <p>Use <strong>Dynamic</strong> to select a checkpoint, waypoint, player start or dynamic object. Drag a pin to keep its height or Shift-click to place it on a surface. Edit coordinates and rotation with <strong>Apply values</strong>.</p>

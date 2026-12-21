@@ -1,6 +1,6 @@
 # RC Cars Map Editor
 
-Fly through the ten original **RC Cars** tracks, sculpt the road, move checkpoints and place world objects in one 3D editor for Windows.
+Fly through the ten original **RC Cars** tracks and [three Amsterdam examples](#amsterdam-examples), sculpt the road, move checkpoints and place world objects in one 3D editor for Windows.
 
 **Bring your own game.** You need a purchased, installed copy of RC Cars. This project targets the Steam edition. The editor reads the scenes, textures and baked lighting from your installation. The repository includes editor code and interface screenshots. It contains no game binaries, scene files or standalone textures.
 
@@ -30,6 +30,26 @@ The default location is `C:\Program Files (x86)\Steam\steamapps\common\RCCars`. 
 $env:RCCARS_DIR = 'D:\SteamLibrary\steamapps\common\RCCars'
 python fly.py
 ```
+
+## Amsterdam examples
+
+Open the circuit list and scroll to **Amsterdam · Examples**. The three City scenes share a fictional Dutch neighborhood. The editor builds the scenery, signs and surface textures locally from [city.js](city.js) and [city-art.js](city-art.js). These examples use original artwork and the same scene tree, mesh handles and project tools as the installed tracks.
+
+| Circuit | Route | What to try |
+|---|---|---|
+| [City 1 · Canal Loop](docs/screenshots/city-1.png) | Two raised bridges connect the quays past houseboats and cafes. | Search for **Houseboat** in Scene and move one along the canal. |
+| [City 2 · Market Square](docs/screenshots/city-2.png) | A slalom winds between fruit crates under lines of pennants. | Move a **Produce crate** and adjust a waypoint in Dynamic. |
+| [City 3 · Last Tram](docs/screenshots/city-3.png) | Follow the rails past a blue tram and turn back under the overhead wires. | Find **Blue tram** in Scene or explore the square at night. |
+
+![Canal Loop with houseboats and gabled houses in the editor](docs/screenshots/city-1.png)
+
+![Market Square with striped market stalls, fruit crates and a slalom](docs/screenshots/city-2.png)
+
+![Last Tram with a lit tram and clock tower](docs/screenshots/city-3.png)
+
+Choose **Preview lap** for a low camera ride along the checkpoint and waypoint curve. Press **Esc** to stop and fly freely. **Go to start** framing is separate from the preview, which begins at the first gate. Turn on **Route and gates** to see the control points. If you change a road or move an obstacle, adjust the route separately.
+
+**City is editor-only.** The preview does not simulate car physics or collisions. The tram, boats, scenery and painted lighting are static. **Save as…** stores your changes in a JSON project that you can reopen with **Open project**. It uses the corresponding version of the generated base layout. City scenes have no installed game slots or playable RC Cars scene files. The editor hides the game launch and installation controls for these projects.
 
 ## Make a track variant
 
