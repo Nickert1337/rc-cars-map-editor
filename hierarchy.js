@@ -275,7 +275,7 @@ export function createHierarchy(scene,focus,commit,notice,recordRename){
       if(reset)p.fromArray(original,j);
       else{
         p.fromArray(v);
-        if(angle||scale!==1)p.sub(pivot).multiplyScalar(scale).applyAxisAngle(axis,-angle).add(pivot);
+        if(angle||scale!==1)p.sub(pivot).multiplyScalar(scale).applyAxisAngle(axis,angle).add(pivot);
         p.add(delta);
       }
       const distance=Math.hypot(p.x-original[j],p.y-original[j+1],p.z-original[j+2]);
@@ -291,7 +291,7 @@ export function createHierarchy(scene,focus,commit,notice,recordRename){
   }
   $('changeMesh').onsubmit=e=>{
     e.preventDefault();
-    const delta=new T.Vector3($('moveX').valueAsNumber,$('moveY').valueAsNumber,-$('moveZ').valueAsNumber);
+    const delta=new T.Vector3($('moveX').valueAsNumber,$('moveY').valueAsNumber,$('moveZ').valueAsNumber);
     if(apply(snapshot(),delta,T.MathUtils.degToRad($('turnY').valueAsNumber),$('meshScale').valueAsNumber/100)){
       $('changeMesh').reset();
     }

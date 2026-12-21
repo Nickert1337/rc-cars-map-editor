@@ -95,7 +95,7 @@ function releaseRoute(){
   for(const m of route.children){m.geometry.dispose();m.material.dispose()}
   route.clear();
 }
-function point(pos){return vec(pos[0],pos[1],-pos[2])}
+function point(pos){return vec(pos[0],pos[1],pos[2])}
 function marker(n){return project.changes?.[n]||model.markers[n]}
 const fields=['posX','posY','posZ','yaw'].map($);
 const colors={Start:'#ff8566',Gate:'#ffca4a',Waypoint:'#56e0cb',Object:'#c19bff'};
@@ -112,7 +112,7 @@ function showSelection(){
   });
   const angle=T.MathUtils.degToRad(values[3]);
   heading.position.copy(point(values));heading.position.y+=.16;
-  heading.setDirection(vec(Math.sin(angle),0,-Math.cos(angle)));
+  heading.setDirection(vec(Math.sin(angle),0,Math.cos(angle)));
   heading.visible=tool==='objects';
   hot=true;
 }
@@ -171,7 +171,7 @@ function makePins(){
       const pos=dragPosition(e,drag.plane);
       if(!pos)return;
       const delta=pos.sub(drag.anchor),[x,y,z,yaw]=drag.start;
-      const next=[x+delta.x,y,z-delta.z,yaw];
+      const next=[x+delta.x,y,z+delta.z,yaw];
       if(validMarker(model,name,next))setMarker(name,next);
     };
     pin.onlostpointercapture=pin.onpointerup=()=>{if(drag?.name===name)finish()};
@@ -193,7 +193,7 @@ $('category').onchange=makePins;
 $('selection').onchange=()=>{selected=$('selection').value;showSelection()};
 $('locate').onclick=()=>{
   const target=point(marker(selected));
-  camera.position.copy(target).add(vec(0,4,6));camera.lookAt(target);hot=true;
+  camera.position.copy(target).add(vec(0,4,-6));camera.lookAt(target);hot=true;
 };
 $('resetMarker').onclick=()=>editMarker(model.markers[selected]);
 $('transform').onsubmit=e=>{
@@ -257,12 +257,11 @@ async function loadSurfaces(){
   }
 }
 function remake(){
-  // Drawing uses right-handed coordinates. Reflect Z and reverse winding together.
+  // RC Cars and Three.js share the same world axes and triangle order.
   surfaceLoad?.abort();surfaces?.dispose();surfaces=null;
   if(display){scene.remove(display,wire,shapes,shapeLines);geometry.dispose();shapes.geometry.dispose()}
   $('meshInfo').hidden=true;
   original=new Float32Array(model.xyz);xyz=original.slice();
-  for(let i=2;i<xyz.length;i+=3)xyz[i]=original[i]=-original[i];
   altered.clear();
   for(const [key,value] of Object.entries(project.terrain||{})){
     const i=Number(key);
@@ -277,14 +276,14 @@ function remake(){
     partIndex.fill(part,first,first+num);
     for(let i=offset;i<offset+nFaces;i++){
       const a=model.triangles[i*3],b=model.triangles[i*3+1],c=model.triangles[i*3+2];
-      if(shape){shapeFaces.push(a,c,b);continue}
+      if(shape){shapeFaces.push(a,b,c);continue}
       const id=model.materials[i];
       if(/^(sky_up|icon_)/i.test(model.palette[id]||''))continue;
       if(!colorCache.has(id))colorCache.set(id,tint(model.palette[id]||name,solid,id));
       const color=colorCache.get(id);
       color.toArray(colors,3*a);color.toArray(colors,3*b);color.toArray(colors,3*c);
-      indices.push(a,c,b);
-      if(solid)solidFaces.push(a,c,b);
+      indices.push(a,b,c);
+      if(solid)solidFaces.push(a,b,c);
     }
   });
   fullIndices=new T.BufferAttribute(new Uint32Array(indices),1);
@@ -364,7 +363,7 @@ function overhead(){
 function drawMap(){
   const [lo,hi]=model.bounds, k=Math.min(334/(hi[0]-lo[0]),280/(hi[2]-lo[2]));
   const mx=(lo[0]+hi[0])/2,mz=(lo[2]+hi[2])/2;
-  const map=(x,z)=>[185+(x-mx)*k,160-(z-mz)*k];
+  const map=(x,z)=>[185+(x-mx)*k,160+(z-mz)*k];
   ctx.clearRect(0,0,370,320);
   ctx.strokeStyle='#314753';ctx.lineWidth=1;ctx.beginPath();
   for(let i=0;i<380;i+=32){ctx.moveTo(i,0);ctx.lineTo(i,320);ctx.moveTo(0,i);ctx.lineTo(370,i)}ctx.stroke();
@@ -375,13 +374,13 @@ function drawMap(){
     const [x,,z]=marker(n);ctx.fillStyle='#ffcb5c';ctx.beginPath();ctx.arc(...map(x,z),6,0,Math.PI*2);ctx.fill()
   }
   const pos=camera.position;
-  ctx.save();const [cx,cy]=map(pos.x,-pos.z);ctx.translate(clamp(cx,11,359),clamp(cy,10,310));
+  ctx.save();const [cx,cy]=map(pos.x,pos.z);ctx.translate(clamp(cx,11,359),clamp(cy,10,310));
   ctx.rotate(-camera.rotation.y);ctx.fillStyle='#fff';ctx.strokeStyle='#182a32';ctx.lineWidth=3;
   ctx.beginPath();ctx.moveTo(0,-16);ctx.lineTo(10,11);ctx.lineTo(0,6);ctx.lineTo(-10,11);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
-  $('coords').textContent='X '+pos.x.toFixed(1)+'   Y '+pos.y.toFixed(1)+'   Z '+(-pos.z).toFixed(1);
+  $('coords').textContent='X '+pos.x.toFixed(1)+'   Y '+pos.y.toFixed(1)+'   Z '+pos.z.toFixed(1);
   mini.onclick=e=>{
     const r=mini.getBoundingClientRect();
-    camera.position.set(mx+((e.clientX-r.left)*370/r.width-185)/k,hi[1]+4,-mz+((e.clientY-r.top)*320/r.height-160)/k);
+    camera.position.set(mx+((e.clientX-r.left)*370/r.width-185)/k,hi[1]+4,mz+((e.clientY-r.top)*320/r.height-160)/k);
     camera.rotation.set(-1.39,0,0,'YXZ');
   };
 }
@@ -452,7 +451,7 @@ function focusParts(bounds,parts){
   applyIndices();
   const center=bounds.getCenter(vec());
   const distance=Math.max(1.4,bounds.getSize(vec()).length()*1.08/Math.min(1,camera.aspect));
-  camera.position.copy(center).addScaledVector(vec(1,.68,.44).normalize(),distance);
+  camera.position.copy(center).addScaledVector(vec(1,.68,-.44).normalize(),distance);
   camera.lookAt(center);hot=true;
   if(document.activeElement!==$('sceneTree'))canvas.focus();
 }
@@ -631,7 +630,7 @@ canvas.onpointerdown=e=>{
   const hit=pick();
   if(!hit)return;
   if(tool==='objects'){
-    if(e.shiftKey)editMarker([hit.point.x,hit.point.y,-hit.point.z,marker(selected)[3]]);
+    if(e.shiftKey)editMarker([hit.point.x,hit.point.y,hit.point.z,marker(selected)[3]]);
     return;
   }
   trackBrush(hit);
@@ -697,7 +696,7 @@ function sliders(){
 }
 function snapshot(){
   const terrain={};
-  for(const i of altered)terrain[i]=[xyz[3*i],xyz[3*i+1],-xyz[3*i+2]];
+  for(const i of altered)terrain[i]=[xyz[3*i],xyz[3*i+1],xyz[3*i+2]];
   const result={version:2,track:model.track,source:model.source,changes:project.changes,terrain};
   if(Object.keys(project.labels).length)result.labels=project.labels;
   return result;
@@ -721,8 +720,8 @@ function quickSpawn(){
   const placement=clearStart(model,xyz,hit.point,forward);
   if(!placement)return null;
   const {x,y,z}=placement.point;
-  const yaw=T.MathUtils.radToDeg(Math.atan2(forward.x,-forward.z));
-  const start=[x,y+.5,-z,yaw];
+  const yaw=T.MathUtils.radToDeg(Math.atan2(forward.x,forward.z));
+  const start=[x,y+.5,z,yaw];
   const screen=placement.point.project(camera);
   if(Math.abs(screen.x)>.98||Math.abs(screen.y)>.96||Math.abs(screen.z)>1)return null;
   return validMarker(model,'Player',start)?{start,screen,back:placement.back}:null;

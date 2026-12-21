@@ -89,7 +89,7 @@ export async function fetchSurfaces(key,model,xyz,renderer,signal){
   for(const {base,lm,alpha,layer,solid,faces} of batches.values()){
     const begin=n;
     for(const f of faces){
-      for(const corner of [0,2,1]){
+      for(let corner=0;corner<3;corner++){
         refs[n]=model.triangles[3*f+corner];
         for(let l=0;l<4;l++){
           const src=f*24+l*6+corner*2;

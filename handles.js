@@ -51,7 +51,7 @@ export function createHandles(camera,canvas,hierarchy){
     const delta=new T.Vector3();
     let angle=0,scale=1,text;
     if(d.kind==='turn'){
-      angle=Math.atan2(e.clientY-d.cy,e.clientX-d.cx)-d.angle;
+      angle=d.angle-Math.atan2(e.clientY-d.cy,e.clientX-d.cx);
       angle=Math.atan2(Math.sin(angle),Math.cos(angle));
       if(e.shiftKey)angle=Math.round(angle*12/Math.PI)*Math.PI/12;
       text=T.MathUtils.radToDeg(angle).toFixed(1)+'°';
@@ -69,7 +69,7 @@ export function createHandles(camera,canvas,hierarchy){
         // A ground plane is nearly parallel to a horizontal viewing ray.
         delta.set(dx,0,dy).multiplyScalar(d.units).applyAxisAngle(new T.Vector3(0,1,0),camera.rotation.y);
       }
-      text='X '+delta.x.toFixed(2)+'  Z '+(-delta.z).toFixed(2);
+      text='X '+delta.x.toFixed(2)+'  Z '+delta.z.toFixed(2);
     }
     if(hierarchy.transform(d.before,d.pivot,delta,angle,scale))label.textContent=text;
   }

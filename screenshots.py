@@ -3,8 +3,9 @@ import json
 import threading
 
 from playwright.sync_api import sync_playwright
-from circuits import JOURNAL, ROOT
+from circuits import JOURNAL, ROOT, catalog
 from fly import server
+from terrain import World
 
 OUT = ROOT / "docs" / "screenshots"
 
@@ -49,10 +50,10 @@ def exercise_fence(page):
         const {clearStart}=await import('./spawn.js');
         const {Vector3}=await import('./three.module.min.js');
         const model=await (await fetch('scene/Urban_2')).json();
-        const xyz=Float32Array.from(model.xyz,(v,i)=>i%3===2?-v:v);
+        const xyz=Float32Array.from(model.xyz);
         function tryStart(x,y,z,yaw) {
             const a=yaw*Math.PI/180;
-            return clearStart(model,xyz,new Vector3(x,y-.5,-z),new Vector3(Math.sin(a),0,-Math.cos(a)));
+            return clearStart(model,xyz,new Vector3(x,y-.5,z),new Vector3(Math.sin(a),0,Math.cos(a)));
         }
         return [
             tryStart(7.67196,-.690187,.55143,81.031433),
@@ -115,7 +116,7 @@ def exercise_tree(page):
         assert "680 vertices" in page.inner_text("#dirty")
         page.keyboard.press("Control+z")
         assert "0 vertices" in page.inner_text("#dirty")
-    page.mouse.move(656, 466)
+    page.mouse.move(784, 466)
     page.mouse.down()
     page.mouse.move(700, 468, steps=3)
     assert "680 vertices" in page.inner_text("#dirty")
@@ -133,6 +134,7 @@ def exercise_tree(page):
     apply_delta("14")
     assert "0 vertices" in page.inner_text("#dirty")
     assert "12-unit limit" in page.inner_text("#toast")
+    page.fill("#moveZ", "0.25")
     apply_delta("0.5")
     assert "680 vertices" in page.inner_text("#dirty")
     page.click("#undo")
@@ -143,6 +145,12 @@ def exercise_tree(page):
     project = json.loads(downloaded.value.path().read_bytes())
     assert len(project["terrain"]) == 680
     assert project["labels"] == {"1185":"Hay wagon"}
+    world = World(catalog()["Country_1"].read_bytes())
+    for mid in (1186, 1187):
+        _, _, first, points = world.parts[mid]
+        for i, original in enumerate(points):
+            saved = project["terrain"][str(first+i)]
+            assert abs(saved[0]-original[0]-.5) < 1e-5 and abs(saved[2]-original[2]-.25) < 1e-5
     page.set_input_files("#file", downloaded.value.path())
     page.wait_for_function("() => document.querySelector('#toast').hidden")
     assert "680 vertices" in page.inner_text("#dirty")
@@ -255,10 +263,29 @@ def exercise(page, url):
     exercise_fence(page)
     page.select_option("#track", "Urban_2")
     ready("Urban_2")
+    # The game's Urban 2 preview shows the concrete pillar left of the fence
+    # when approaching from the starting side. Check picking as well as rendering.
+    page.mouse.move(570, 410)
+    page.wait_for_function("() => document.querySelector('#meshName').textContent.includes('polySurface4071')")
+    page.click("#objectMode")
+    can = page.locator('.pin[data-name="Banka1"]')
+    page.wait_for_function("""() => {
+        const x=document.querySelector('.pin[data-name="Banka1"]').getBoundingClientRect().x;
+        return x>0 && x<710;
+    }""")
+    assert can.is_visible()
+    page.click("#terrainMode")
     page.hover("#quick")
     assert "back for clearance" in page.inner_text("#quickHint"), page.inner_text("#quickHint")
     assert page.locator("#target").bounding_box()["y"] > 450
     page.screenshot(path=OUT / "fence-clearance.png")
+    # Moving down the overhead map increases raw game Z.
+    mini = page.locator("#mini").bounding_box()
+    def jump(fraction):
+        page.mouse.click(mini["x"]+mini["width"]/2, mini["y"]+mini["height"]*fraction)
+        page.wait_for_timeout(300)
+        return float(page.inner_text("#coords").split("Z ")[1])
+    assert jump(.3) < jump(.7)
     for name in ("Country_3", "Urban_1"):
         with page.expect_response(lambda r: r.url.endswith("/surfaces/" + name)):
             page.select_option("#track", name)

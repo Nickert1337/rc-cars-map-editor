@@ -14,8 +14,8 @@ function nearbyFaces(model,xyz,origin,forward){
     if(!solid&&!shape)continue;
     for(let i=3*offset;i<3*(offset+count);i+=3){
       tri.a.fromArray(xyz,3*model.triangles[i]);
-      tri.b.fromArray(xyz,3*model.triangles[i+2]);
-      tri.c.fromArray(xyz,3*model.triangles[i+1]);
+      tri.b.fromArray(xyz,3*model.triangles[i+1]);
+      tri.c.fromArray(xyz,3*model.triangles[i+2]);
       box.makeEmpty().expandByPoint(tri.a).expandByPoint(tri.b).expandByPoint(tri.c);
       if(!area.intersectsBox(box))continue;
       for(const v of [tri.a,tri.b,tri.c]){

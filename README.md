@@ -79,6 +79,8 @@ To move the wagon on Country 1, select **group107**. This includes the visible b
 - Selecting a group includes all its descendants, even hidden collision shapes. A mesh selected twice through different groups moves only once. Selecting an individual mesh leaves its siblings in place.
 - **Reset** restores all selected vertices to their original positions, including any previous brush edits. Use **Ctrl+Z** to reverse just the last change. A transform that exceeds the 12-unit displacement limit for even one vertex is rejected as a whole.
 
+The minimap and **Top view** share the same orientation. X increases to the right and Z increases downward. Projects saved with the older mirrored viewport open with their original game coordinates. No conversion is needed.
+
 ## Play and restore
 
 **Back up your original track before experimenting.** Both quick tests and manual application can change an installed track on disk. They require write access to the game directory.

@@ -23,7 +23,9 @@ Counts include scene triangles that the viewport can hide, such as sky geometry.
 
 ## Markers and terrain
 
-The Checkpoints group contains `MARK` nodes. The editor orders `cp_1`, `cp_1_1` and related names numerically. The Player start and individual entries in Stones are `INST` nodes. Field `0x540B` holds nine floats after a count. The editor changes the first three floats and the eighth for position and yaw. It reflects the Z axis and reverses winding for display. Projects use the original game coordinates.
+The Checkpoints group contains `MARK` nodes. The editor orders `cp_1`, `cp_1_1` and related names numerically. The Player start and individual entries in Stones are `INST` nodes. Field `0x540B` holds nine floats after a count. The editor changes the first three floats and the eighth for position and yaw.
+
+The renderer uses the scene's XYZ positions, triangle winding and UV corner order directly. In the overhead view and minimap, positive X points right and positive Z points down. A player yaw of 0° points along positive Z and 90° points along positive X. Reflecting Z would put the concrete pillar on the wrong side of the Urban 2 starting fence. Earlier releases reflected Z in the viewport and reversed that operation on save. Their project files already use game coordinates and need no conversion.
 
 `MESH` contains positions in `0x7411` and face records in `0x0617`. The separate `COLL` structure provides scene bounds and a collision grid. Terrain edits keep previous collision candidates and add candidates for new triangle bounds. The editor updates affected normals and bounds and adjusts absolute end offsets if the grid expands.
 
