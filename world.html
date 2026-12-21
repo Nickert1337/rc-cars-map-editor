@@ -199,7 +199,7 @@ aside.browsing{width:min(330px,38vw)}
 <div id="map" class="panel"><h2>Minimap</h2><canvas id="mini" width="370" height="320" title="Click to fly here"></canvas><div id="coords"></div></div>
 <section id="game" class="panel"><h2>Playtest</h2>
 <button id="quick" class="primary" aria-describedby="quickHint" title="Temporarily apply current edits and launch RC Cars. Quit to restore." disabled>Test quick</button>
-<div id="quickHint">Start at view center</div>
+<div id="quickHint">Start near view center</div>
 <hr>
 <div id="gameStatus" role="status">Checking installation…</div>
 <button id="apply" disabled>Apply to game</button>
@@ -228,7 +228,7 @@ aside.browsing{width:min(330px,38vw)}
 <p>Hover over scenery to identify a mesh. <strong>Find mesh</strong> takes you to a named part or group. Cyan surfaces are separate collision shapes. Adjust their opacity or hide them with <strong>Collision shapes</strong>. Ordinary terrain may also block cars.</p>
 <p>In <strong>Scene</strong>, click a row to center it. Arrows expand groups. Auto picks a visible mesh together with its paired collision shape. Choose Mesh to edit one part. Ctrl-click adds or removes items. F2 saves a display name in the project.</p>
 <p>Drag a selection or its center to move it. Shift-drag works over any surface. Drag a corner to scale, the blue handle to change height or the round arrow to rotate. Hold Shift while rotating to snap to 15°. Esc cancels a drag. Changes include every mesh inside a selected group.</p>
-<p>Point the camera at open ground. Hover over <strong>Test quick</strong> to preview the start. Click to launch a race with your current edits. Open RC Cars from the taskbar and quit the game to restore the track automatically.</p>
+<p>Point the camera at open ground. Hover over <strong>Test quick</strong> to preview the start. The gold target moves back up to three units to clear obstacles. If it turns red, aim elsewhere. Click to launch a race with your current edits. Open RC Cars from the taskbar and quit the game to restore the track automatically.</p>
 <p>For a Steam test, save your JSON project. Quit the game and choose <strong>Apply to game</strong>. Use <strong>Test via Steam</strong> and click Play in Steam. After testing, quit the game and choose <strong>Restore original</strong>.</p>
 <p>Terrain editing is experimental. Applying changes updates the collision index. Checkpoints, AI paths, baked lighting and shortcut zones stay as authored.</p>
 <button class="primary" id="ok">Back to editor</button></dialog>

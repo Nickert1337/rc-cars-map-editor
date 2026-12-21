@@ -2,6 +2,7 @@ import * as T from './three.module.min.js';
 import {fetchSurfaces} from './surfaces.js';
 import {createHierarchy} from './hierarchy.js';
 import {createHandles} from './handles.js';
+import {clearStart} from './spawn.js';
 const $=id=>document.getElementById(id);
 const vec=(...a)=>new T.Vector3(...a);
 const clamp=T.MathUtils.clamp;
@@ -717,17 +718,25 @@ function quickSpawn(){
   if(forward.y>=0)return null;
   const hit=new T.Raycaster(camera.position,forward).intersectObject(display,false)[0];
   if(!hit||!model.parts[partIndex[hit.face.a]][3]||hit.face.normal.y<.72)return null;
-  const {x,y,z}=hit.point;
+  const placement=clearStart(model,xyz,hit.point,forward);
+  if(!placement)return null;
+  const {x,y,z}=placement.point;
   const yaw=T.MathUtils.radToDeg(Math.atan2(forward.x,-forward.z));
   const start=[x,y+.5,-z,yaw];
-  return validMarker(model,'Player',start)?start:null;
+  const screen=placement.point.project(camera);
+  if(Math.abs(screen.x)>.98||Math.abs(screen.y)>.96||Math.abs(screen.z)>1)return null;
+  return validMarker(model,'Player',start)?{start,screen,back:placement.back}:null;
 }
 function previewStart(){
   const show=$('quick').matches(':hover,:focus-visible')&&!$('quick').disabled;
   $('target').hidden=!show;
-  const start=show&&quickSpawn();
+  const placement=show&&quickSpawn();
+  const {start,screen,back}=placement||{};
   $('target').classList.toggle('invalid',!start);
-  $('quickHint').textContent=!show?'Start at view center':!start?'Aim at open ground':
+  $('target').style.left=screen?(50+50*screen.x)+'%':'50%';
+  $('target').style.top=screen?(50-50*screen.y)+'%':'50%';
+  $('quickHint').textContent=!show?'Start near view center':!start?'Aim at open ground':
+    back?'Moved '+back.toFixed(1)+' back for clearance':
     'X '+start[0].toFixed(1)+'  Z '+start[2].toFixed(1)+'  ·  '+Math.round(start[3])+'°';
 }
 for(const event of ['pointerenter','pointerleave','focus','blur'])$('quick').addEventListener(event,previewStart);
@@ -762,8 +771,8 @@ async function syncState(){
 async function command(name){
   if(sending||busy||state.watching)return;
   finish();keys.clear();
-  const spawn=name==='quick'?quickSpawn():undefined;
-  if(name==='quick'&&!spawn){notice('Aim the center of the view at flat, collidable ground and try again.');return}
+  const spawn=name==='quick'?quickSpawn()?.start:undefined;
+  if(name==='quick'&&!spawn){notice('Aim the center of the view at open ground with room for the car and a clear path ahead.');return}
   if(name==='apply'&&!confirm('Apply this project to '+model.track+'? Quit RC Cars first. This modifies the installed track until you restore it.'))return;
   if(name==='restore'&&!confirm('Restore the original '+state.active+'? Quit RC Cars first.'))return;
   const activeKey=[...$('track').options].find(o=>o.value.toLowerCase()+'.sb'===state.active?.toLowerCase())?.value;

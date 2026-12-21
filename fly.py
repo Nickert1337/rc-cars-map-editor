@@ -149,7 +149,7 @@ def server(initial=None, *, session=None):
     prefix = "/" + secrets.token_urlsafe(20) + "/"
     assets = {"": ROOT/"world.html", "world.js": ROOT/"world.js", "boot.js": ROOT/"boot.js",
               "surfaces.js":ROOT/"surfaces.js", "hierarchy.js":ROOT/"hierarchy.js",
-              "handles.js":ROOT/"handles.js"}
+              "handles.js":ROOT/"handles.js", "spawn.js":ROOT/"spawn.js"}
     for lib in ("three.module.min.js","three.core.min.js"):
         assets[lib] = ROOT/"node_modules"/"three"/"build"/lib
 

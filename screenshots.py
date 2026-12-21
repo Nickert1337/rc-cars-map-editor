@@ -43,6 +43,30 @@ def exercise_quick(page):
     return data["project"]
 
 
+def exercise_fence(page):
+    # Reproduce both reported starts with the installed Urban 2 mesh.
+    results = page.evaluate("""async () => {
+        const {clearStart}=await import('./spawn.js');
+        const {Vector3}=await import('./three.module.min.js');
+        const model=await (await fetch('scene/Urban_2')).json();
+        const xyz=Float32Array.from(model.xyz,(v,i)=>i%3===2?-v:v);
+        function tryStart(x,y,z,yaw) {
+            const a=yaw*Math.PI/180;
+            return clearStart(model,xyz,new Vector3(x,y-.5,-z),new Vector3(Math.sin(a),0,-Math.cos(a)));
+        }
+        return [
+            tryStart(7.67196,-.690187,.55143,81.031433),
+            tryStart(9.267503,-.651206,-.529069,87.21938),
+            tryStart(7.67196,-.690187,.55143,261.031433),
+            tryStart(7.67196,3,.55143,81.031433)
+        ];
+    }""")
+    for placement in results[:2]:
+        assert placement and 0 < placement["back"] <= 3, results
+        assert placement["point"]["x"] < 6.7 and -1.2 < placement["point"]["y"] < -1, results
+    assert results[2]["back"] == 0 and results[3] is None
+
+
 def exercise_tree(page):
     page.click("#sceneMode")
     page.mouse.click(720, 460)
@@ -228,6 +252,13 @@ def exercise(page, url):
     page.wait_for_function("() => document.querySelector('#toast').hidden")
     ready("Beach_1")
     assert "2 markers" in page.inner_text("#dirty")
+    exercise_fence(page)
+    page.select_option("#track", "Urban_2")
+    ready("Urban_2")
+    page.hover("#quick")
+    assert "back for clearance" in page.inner_text("#quickHint"), page.inner_text("#quickHint")
+    assert page.locator("#target").bounding_box()["y"] > 450
+    page.screenshot(path=OUT / "fence-clearance.png")
     for name in ("Country_3", "Urban_1"):
         with page.expect_response(lambda r: r.url.endswith("/surfaces/" + name)):
             page.select_option("#track", name)

@@ -86,13 +86,15 @@ To move the wagon on Country 1, select **group107**. This includes the visible b
 ### Start a race at the camera target
 
 1. Leave Steam running, quit RC Cars and restore any applied variant. Aim the center of the view at an open stretch of road.
-2. Hover over **Test quick** on the right. A gold target previews the start position. Red means you need to aim at flatter, collidable ground. Check for nearby obstacles and leave room for the car.
+2. Hover over **Test quick** on the right. The gold target shows where the car will start. If a fence or other obstacle is too close, the target can move back up to three game units in half-unit steps. Red means no suitable start was found. Aim at open ground or turn away from the obstruction.
 3. Click **Test quick**. The editor uses your current changes, including unsaved edits, and temporarily sets the player start half a unit above the target, facing the camera's horizontal direction. The project keeps its original start and undo history.
 4. Open RC Cars from the taskbar to drive. Quit the game to restore the installed track automatically. Save your project separately to keep the edits.
 
-The editor requests a minimized window without activation. The game or Steam can still take focus. The target checks the visible mesh and slope. It cannot guarantee wheel clearance, a valid lap or a drivable surface.
+The editor requests a minimized window without activation. The game or Steam can still take focus. The placement check samples ground under four wheel positions and checks a box around the car extending 2.25 units ahead. It includes edited collidable meshes and hidden collision shapes. These dimensions are estimates. Dynamic objects and the rest of the driving route are outside the check.
 
 ![Test quick with a target on Beach 1 and the projected start coordinates](docs/screenshots/quick-test.png)
+
+![The adjusted quick start in front of the metal fence on Urban 2](docs/screenshots/fence-clearance.png)
 
 ### Apply a variant manually
 
