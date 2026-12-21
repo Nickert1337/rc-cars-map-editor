@@ -59,6 +59,29 @@ dialog{background:#142631;border-radius:16px;color:white;border:1px solid #58748
 @media(max-height:790px){#game{top:auto;bottom:104px}#mini{height:115px}}
 @media(max-height:630px){#map{display:none}}
 @media(max-width:1100px){#game{width:165px}}
+aside.browsing{width:min(330px,38vw)}
+#sceneTree{height:clamp(170px,calc(100vh - 640px),490px);background:#091820;border:1px solid var(--line);border-radius:7px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+#sceneTree:focus-visible{outline:1px solid var(--gold)}
+.node{display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;padding:5px 8px;white-space:nowrap;min-height:26px}
+.node .label{overflow:hidden;text-overflow:ellipsis}
+.node .id{margin-left:auto;font:11px Consolas;color:var(--dim)}
+.node .symbol{flex:0 0 16px;text-align:center;color:#a6dacd;font-size:14px}
+.node.group .symbol{color:var(--gold);cursor:pointer}
+.node.shape .symbol{color:#69e4fa}
+.node:hover{background:#293b46}
+.node[aria-selected=true]{background:#574529;color:#ffdf98;box-shadow:inset 3px 0 var(--gold)}
+#sceneSearch,#changeMesh input{min-width:0;width:100%;border-radius:6px;border:1px solid var(--line);padding:7px;background:#263c49;color:white;cursor:text}
+#sceneSearch{margin-bottom:7px}
+#meshSummary{color:var(--gold);font-size:13px;font-weight:600;overflow-wrap:anywhere}
+#meshTools{border:0;padding:0;margin:6px 0;min-width:0}
+#meshTools label{flex:1;display:block;color:var(--dim);font-size:12px;margin:2px 0 6px}
+#meshTools input{margin-top:3px}
+#treeActions{margin:8px 0}
+#treeActions button{font-size:12px}
+#meshDetails{margin:2px 0 7px}
+#scenePanel h2{display:flex;justify-content:space-between}
+#treeCount{letter-spacing:0;text-transform:none;font-weight:400}
+#scenePanel [disabled]{cursor:default}
 </style></head>
 <body>
 <header><div class="brand"><b>RC</b><span>CIRCUIT / 3D</span></div>
@@ -69,7 +92,24 @@ dialog{background:#142631;border-radius:16px;color:white;border:1px solid #58748
 <input hidden id="file" type="file" accept=".json"><button id="save" class="primary">Save as…</button></header>
 <div id="viewport"><div id="pins"></div></div>
 <aside class="panel">
-<div class="row"><button id="terrainMode" class="on">Terrain</button><button id="objectMode">Objects</button></div><hr>
+<div class="row"><button id="terrainMode" class="on">Terrain</button><button id="objectMode">Objects</button><button id="sceneMode">Scene</button></div><hr>
+<section id="scenePanel" hidden>
+<h2>Scene tree <span id="treeCount"></span></h2>
+<input type="search" id="sceneSearch" placeholder="Search groups, meshes or #ID" aria-label="Search scene tree" autocomplete="off">
+<div id="sceneTree" tabindex="0" role="tree" aria-label="Track groups and meshes" aria-multiselectable="true"></div>
+<div class="row" id="treeActions"><button id="treeParent">Parent</button><button id="treeFocus">Go to</button><button id="treeClear">Clear</button></div>
+<div id="meshSummary"></div><p id="meshDetails"></p>
+<form id="changeMesh">
+<fieldset id="meshTools" disabled>
+<div class="row"><label>Move X<input type="number" step="any" id="moveX" value="0" required></label>
+<label>Move Y<input type="number" step="any" id="moveY" value="0" required></label>
+<label>Move Z<input type="number" step="any" id="moveZ" value="0" required></label></div>
+<div class="row"><label>Rotate Y · °<input type="number" step="any" id="turnY" value="0" required></label>
+<label>Scale · %<input type="number" step="any" min="1" id="meshScale" value="100" required></label></div>
+<div class="row"><button type="button" id="treeReset" title="Restore original vertex positions">Reset</button><button class="primary" type="submit">Apply transform</button></div>
+</fieldset></form>
+<p>Double-click to focus. Ctrl-click to add a selection. Shift-drag in the scene to move it. Group edits include hidden children.</p>
+</section>
 <section id="inspect" hidden>
 <h2>Objects &amp; checkpoints</h2>
 <select id="category" aria-label="Marker type"><option value="">All markers</option><option value="Gate">Checkpoints</option><option value="Waypoint">Waypoints</option><option value="Object">World objects</option><option value="Start">Player start</option></select>
@@ -133,6 +173,7 @@ dialog{background:#142631;border-radius:16px;color:white;border:1px solid #58748
 <p>Select a brush and hold the left mouse button to edit. Turn on Wireframe to see individual vertices. Move shifts terrain horizontally. Coincident vertices move together unless you isolate a mesh.</p>
 <p>Use <strong>Objects</strong> to select a checkpoint, waypoint, player start or world object. Drag a pin to keep its height or Shift-click to place it on a surface. Edit coordinates and rotation with <strong>Apply values</strong>.</p>
 <p>Hover over scenery to identify a mesh. <strong>Find mesh</strong> takes you to a named part or group. Cyan surfaces are separate collision shapes. Adjust their opacity or hide them with <strong>Collision shapes</strong>. Ordinary terrain may also block cars.</p>
+<p>In <strong>Scene</strong>, expand groups with the arrows and select a row or click in the world. Shift-drag to move the selection horizontally. <strong>Apply transform</strong> moves, rotates and scales relative to the current selection. Changes include every mesh inside a selected group.</p>
 <p>Save your JSON project. Quit the game and choose <strong>Apply to game</strong>. Use <strong>Test via Steam</strong> and click Play in Steam. After testing, quit the game and choose <strong>Restore original</strong>.</p>
 <p>Terrain editing is experimental. Applying changes updates the collision index. Checkpoints, AI paths, baked lighting and shortcut zones stay as authored.</p>
 <button class="primary" id="ok">Back to editor</button></dialog>

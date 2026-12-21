@@ -33,6 +33,12 @@ The spatial grid includes visual meshes as well as dedicated collision geometry.
 
 Country 1 contains 1,068 meshes with vertices. Of those, 121 are collision shapes comprising 4,291 triangles. Group `group107` contains the visible wagon `NC_telega` (888 triangles) and `CONSTR_telaga` (232 triangles). The two hay bales `SENO95` and `SENO96` belong to `group102`. Editing the visual mesh alone does not update the shape's vertices. The editor draws both from a shared position buffer with separate triangle lists.
 
+## Scene tree
+
+The scene exports all `MESH` nodes in file order, including empty group nodes. Each entry contains the original name and the ID of its enclosing mesh, with `-1` for the root. The array index is the descriptor ID. Names can repeat, so the editor follows the nesting of the records when assigning parents. Country 1 has 1,359 nodes in total, including 291 groups.
+
+Each selected group expands to its descendant geometry. The editor combines these sets before transforming vertices, then stores the result in the existing version 2 terrain dictionary. Node IDs, parent relationships and scene topology stay unchanged. Separately placed markers, baked shadows and AI paths do not follow a mesh transform.
+
 ## Preview and projects
 
 `GLTX` nodes describe embedded or named textures. A separate 32-bit helper uses the installed game library for named images. The editor transfers pixels to the browser in memory. Each face can reference separate UVs for the base layer, baked lighting, mask and second base layer. Render vertices split at UV seams and retain their original position indices so the brush and undo history can update every occurrence.

@@ -36,7 +36,7 @@ python fly.py
 1. Select **Beach 1**. Right-drag to look around. Fly with **WASD**, descend with **Q**, ascend with **E** and hold **Shift** to move faster. Press **F** to approach the surface under the pointer. Click the minimap to jump to a location.
 2. On **Terrain**, enable **Wireframe**. Choose **Raise** and briefly hold the left mouse button over the road. **Lower**, **Level**, **Move** and **Reset** change existing vertices. Increase the brush radius if the nearest vertices are outside the brush.
 3. On **Objects**, select a pin or use the lists. Choose **Go to** for a close view. Drag a pin to move it horizontally at its current height. **Shift-click** a surface to place the selection at the hit point, including its height. Edit X, Y, Z and yaw in degrees, then choose **Apply values**. **Reset** restores the selected marker.
-4. Use **Ctrl+Z** and **Ctrl+Y** to undo and redo terrain and marker changes together. **Save as…** downloads a JSON project. **Open project** reloads it against the same source track. Saving leaves the installed track untouched.
+4. Use **Ctrl+Z** and **Ctrl+Y** to undo and redo terrain, mesh and marker changes together. **Save as…** downloads a JSON project. **Open project** reloads it against the same source track. Saving leaves the installed track untouched.
 
 ![Editing checkpoint cp_1 on Beach 1 with coordinate and yaw controls](docs/screenshots/checkpoints.png)
 
@@ -51,6 +51,19 @@ Hover over scenery to see the mesh name, parent group, ID and triangle count. Us
 On **Country 1**, search for `group107` and choose **Go to mesh**. The wooden wagon has a detailed visible mesh and a simpler collision shape. The two hay bales belong to another group. The cyan overlay starts at 20% opacity. Use **Shape opacity** to adjust it or turn off **Collision shapes** to hide these surfaces and exclude them from brush edits. **Collision meshes only** filters out decorative meshes. Normal textured surfaces such as roads can also be solid.
 
 ![The visible wagon and its translucent cyan collision shape on Country 1](docs/screenshots/collision.png)
+
+## Edit groups and meshes
+
+Open **Scene** to browse the track hierarchy. Expand a group with its arrow, scroll through the list or search for a name or ID such as `#1185`. Solid diamonds indicate meshes and cyan outlines indicate separate collision shapes. Click a row to highlight its geometry in gold. Double-click to fly there. You can also click scenery in the viewport, then choose **Parent** to select the enclosing group.
+
+![The Country 1 wagon group selected in the scene tree and highlighted in the viewport](docs/screenshots/scene-tree.png)
+
+To move the wagon on Country 1, select **group107**. This includes the visible body and its collision shape. To take the hay bales along, search for `SENO95` and `SENO96` and **Ctrl-click** each one. The selection survives search changes. Use **Clear** to deselect everything.
+
+- **Shift-drag** over a surface in the viewport to move the selection horizontally.
+- To make precise adjustments, enter relative X, Y and Z offsets, a Y rotation in degrees or a uniform scale percentage. Choose **Apply transform**. Rotation and scale use the center of the combined bounding box. The fields then return to their defaults.
+- Selecting a group includes all its descendants, even hidden collision shapes. A mesh selected twice through different groups moves only once. Selecting an individual mesh leaves its siblings in place.
+- **Reset** restores all selected vertices to their original positions, including any previous brush edits. Use **Ctrl+Z** to reverse just the last change. A transform that exceeds the 12-unit displacement limit for even one vertex is rejected as a whole.
 
 ## Play and restore
 

@@ -1,5 +1,6 @@
 import * as T from './three.module.min.js';
 import {fetchSurfaces} from './surfaces.js';
+import {createHierarchy} from './hierarchy.js';
 const $=id=>document.getElementById(id);
 const vec=(...a)=>new T.Vector3(...a);
 const clamp=T.MathUtils.clamp;
@@ -53,6 +54,7 @@ let surfaces, surfaceLoad;
 let current, project={}, busy=false, tool='fly', drag=null, inside=false, dirty=false, timer;
 let history=[],future=[], altered=new Set(), hot=false;
 const keys=new Set();
+const hierarchy=createHierarchy(scene,focusParts,commitSelection,notice);
 function notice(text,ms=3200){
   clearTimeout(timer);$('toast').hidden=false;$('toast').textContent=text;
   if(ms)timer=setTimeout(()=>$('toast').hidden=true,ms);
@@ -195,6 +197,7 @@ $('transform').onsubmit=e=>{
 };
 $('objectMode').onclick=()=>selectTool('objects');
 $('terrainMode').onclick=()=>selectTool('fly');
+$('sceneMode').onclick=()=>selectTool('scene');
 function buildRoute(){
   releaseRoute();
   const pts=model.route.map(n=>point(marker(n)).add(vec(0,.27,0)));
@@ -300,6 +303,7 @@ function remake(){
   geometry.computeBoundingSphere();geometry.boundingSphere.radius+=15;
   shell.boundingSphere=geometry.boundingSphere;
   scene.add(display,wire,shapes,shapeLines);
+  hierarchy.load(model,geometry.attributes.position,original);
   selected='Player';$('category').value='';makePins();
   buildRoute();spawn();updateStatus();
   $('stats').textContent=model.parts.length.toLocaleString('en-US')+' meshes · '+(model.triangles.length/3).toLocaleString('en-US')+' triangles';
@@ -316,7 +320,7 @@ async function load(key,obj={}){
   busy=true;finish();keys.clear();notice('Loading terrain…',0);
   try{
     const next=await get('scene/'+key);
-    if(next.parts[0]?.length<9)throw Error('Restart Editor 3D.cmd to load the updated mesh data.');
+    if(!next.tree||next.parts[0]?.length<9)throw Error('Restart Editor 3D.cmd to load the updated mesh data.');
     if(obj.track&&(obj.source!==next.source||obj.track!==next.track||![1,2].includes(obj.version)))throw Error('The base track has changed. Restore any active variant first.');
     for(const [k,v] of Object.entries(obj.changes||{})){
       if(!validMarker(next,k,v))throw Error('Invalid positions.');
@@ -379,17 +383,20 @@ const hints={
  reset:'Drag to restore the original surface inside the brush.'
 };
 function selectTool(name){
-  if(name==='objects'&&!model)return;
+  if((name==='objects'||name==='scene')&&!model)return;
   finish();tool=name;
-  const objects=tool==='objects';
-  $('objectMode').classList.toggle('on',objects);$('terrainMode').classList.toggle('on',!objects);
-  $('inspect').hidden=$('pins').hidden=!objects;$('sculpt').hidden=objects;
+  const objects=tool==='objects',browsing=tool==='scene';
+  $('objectMode').classList.toggle('on',objects);$('terrainMode').classList.toggle('on',!objects&&!browsing);
+  $('sceneMode').classList.toggle('on',browsing);$('scenePanel').hidden=!browsing;
+  document.querySelector('aside').classList.toggle('browsing',browsing);
+  $('inspect').hidden=$('pins').hidden=!objects;$('sculpt').hidden=objects||browsing;
+  hierarchy.setActive(browsing);
   heading.visible=objects;
   trackBrush(null);
   document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===tool));
   $('hint').textContent=hints[name]||'';
   brush.material.color.setHex(name==='lower'?0xff6558:name==='reset'?0x31ffba:0xffbd3d);
-  canvas.style.cursor=name==='fly'?'grab':'crosshair';hot=true;
+  canvas.style.cursor=name==='fly'?'grab':browsing?'pointer':'crosshair';hot=true;
 }
 function cursor(e){
   const r=canvas.getBoundingClientRect();
@@ -419,16 +426,21 @@ $('cancelFind').onclick=()=>$('finder').close();
 function goMesh(){
   if($('meshList').selectedIndex<0)return;
   const part=model.parts[Number($('meshList').value)];
-  const [,first,num,solid,,,shape]=part;
-  if(shape)$('shapes').checked=true;
-  if(!solid)$('coll').checked=false;
-  applyIndices();
+  const [,first,num]=part;
   const bounds=new T.Box3().setFromArray(xyz.subarray(3*first,3*(first+num)));
+  if(tool==='scene')hierarchy.select(part[8]);
+  $('finder').close();
+  focusParts(bounds,[part]);
+}
+function focusParts(bounds,parts){
+  if(parts.some(part=>part[6]))$('shapes').checked=true;
+  if(parts.some(part=>!part[3]))$('coll').checked=false;
+  applyIndices();
   const center=bounds.getCenter(vec());
-  const distance=Math.max(1.4,bounds.getSize(vec()).length()*1.08);
+  const distance=Math.max(1.4,bounds.getSize(vec()).length()*1.08/Math.min(1,camera.aspect));
   camera.position.copy(center).addScaledVector(vec(1,.68,.44).normalize(),distance);
   camera.lookAt(center);hot=true;
-  $('finder').close();canvas.focus();
+  canvas.focus();
 }
 $('meshList').ondblclick=$('goMesh').onclick=goMesh;
 $('finder').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();goMesh()}};
@@ -445,13 +457,13 @@ function pick(){
   if($('meshName').textContent!==meshText)$('meshName').textContent=meshText;
   if($('shapeInfo').textContent!==shapeText)$('shapeInfo').textContent=shapeText;
   $('meshInfo').hidden=!near&&!showShape;
-  const brushActive=tool!=='fly'&&tool!=='objects';
+  const brushActive=tool!=='fly'&&tool!=='objects'&&tool!=='scene';
   const surface=brushActive&&$('solid').checked?hits.find(h=>partOf(h)[3]):near;
   if(shell&&(!surface||shell.distance<surface.distance))return shell;
   return surface;
 }
 function trackBrush(hit){
-  brush.visible=ring.visible=Boolean(hit)&&tool!=='fly'&&tool!=='objects';
+  brush.visible=ring.visible=Boolean(hit)&&tool!=='fly'&&tool!=='objects'&&tool!=='scene';
   if(!hit)return;
   brush.position.copy(hit.point);ring.position.copy(hit.point);
   brush.scale.setScalar(+$('radius').value);ring.scale.copy(brush.scale);
@@ -464,8 +476,23 @@ function modified(i){
 function refresh(){
   geometry.attributes.position.needsUpdate=true;
   surfaces?.refresh();
+  hierarchy.updateBounds();
   renderer.shadowMap.needsUpdate=true;
   dirty=true;updateStatus();
+}
+function commitSelection(before,values){
+  let offset=0,changed=false;
+  for(const i of before.keys()){
+    const j=i*3;
+    if(xyz[j]!==values[offset]||xyz[j+1]!==values[offset+1]||xyz[j+2]!==values[offset+2]){
+      xyz.set(values.subarray(offset,offset+3),j);
+      modified(i);changed=true;
+    }
+    offset+=3;
+  }
+  if(!changed)return;
+  refresh();hot=true;
+  if(!drag?.tree)recordVertices(before);
 }
 function sculpt(dt){
   const radius=+$('radius').value,power=+$('power').value/100;
@@ -511,22 +538,23 @@ function sculpt(dt){
   }
   if(touched)refresh();
 }
-function finish(){
-  if(drag?.name){
-    const after=marker(drag.name);
-    if(drag.start.some((v,i)=>v!==after[i]))remember({name:drag.name,before:drag.start,after});
-  }
-  if(drag?.before){
+function recordVertices(previous){
     const ops=[];
-    for(const [i,before] of drag.before){
+    for(const [i,before] of previous){
       const after=xyz.slice(3*i,3*i+3);
       if(before.some((v,j)=>v!==after[j]))ops.push([i,before,after]);
     }
     if(ops.length){
       remember(ops);
-    }else if(!drag.before.size)notice('No vertices in range. Increase the radius or turn on Wireframe.');
+    }else if(!previous.size)notice('No vertices in range. Increase the radius or turn on Wireframe.');
     updateStatus();
+}
+function finish(){
+  if(drag?.name){
+    const after=marker(drag.name);
+    if(drag.start.some((v,i)=>v!==after[i]))remember({name:drag.name,before:drag.start,after});
   }
+  if(drag?.before)recordVertices(drag.before);
   drag=null;
 }
 function replay(redo=false){
@@ -550,6 +578,18 @@ canvas.onpointerdown=e=>{
   if(e.button===2||tool==='fly'){
     drag={look:true};return;
   }
+  if(tool==='scene'){
+    const hit=pick();
+    if(e.shiftKey){
+      if(locked()){notice('Restore the original track before editing.');return}
+      const before=hierarchy.beginMove();
+      if(!before){notice('Select a group or mesh first.');return}
+      if(!hit){notice('Start dragging over a surface.');return}
+      drag={tree:true,before,anchor:hit.point.clone(),plane:new T.Plane(vec(0,1,0),-hit.point.y)};
+    }else if(hit)hierarchy.select(model.parts[partIndex[hit.face.a]][8],e.ctrlKey||e.metaKey);
+    else hierarchy.clear();
+    return;
+  }
   if(locked()){notice('Restore the original track before editing.');return}
   const hit=pick();
   if(!hit)return;
@@ -564,7 +604,10 @@ canvas.onpointerdown=e=>{
 };
 canvas.onpointermove=e=>{
   cursor(e);
-  if(drag?.look){
+  if(drag?.tree){
+    const target=dragPosition(e,drag.plane);
+    if(target)hierarchy.move(drag.before,target.sub(drag.anchor));
+  }else if(drag?.look){
     camera.rotation.y-=e.movementX*.004;
     camera.rotation.x=clamp(camera.rotation.x-e.movementY*.004,-1.569,1.569);
     camera.rotation.z=0;
@@ -579,7 +622,7 @@ canvas.onwheel=e=>{
   hot=true;
 };
 window.addEventListener('keydown',e=>{
-  if($('guide').open||$('finder').open||e.target.matches('input[type=number],select'))return;
+  if($('guide').open||$('finder').open||e.target.matches('input[type=number],input[type=search],select'))return;
   if(e.ctrlKey||e.metaKey){
     if(['KeyZ','KeyY','KeyS'].includes(e.code)){
       e.preventDefault();
@@ -619,6 +662,7 @@ function save(){
 function confirmed(){return !dirty||confirm('Discard unsaved changes?')}
 function locked(){return !!(state.active||state.watching||sending)}
 function updateGame(){
+  hierarchy.setLocked(locked()||busy);
   const edited=altered.size||Object.keys(project.changes||{}).length;
   const blocked=busy||sending||state.watching;
   $('apply').disabled=blocked||!model||!!state.active||!edited||dirty;
@@ -697,7 +741,7 @@ function frame(time){
     camera.translateZ(axis('KeyS','KeyW')*speed);
     camera.position.y+=axis('KeyE','KeyQ')*speed;hot=true;
   }
-  if(drag?.before)sculpt(dt);
+  if(drag?.before&&!drag.tree)sculpt(dt);
   else if(hot){trackBrush(inside&&!drag?pick():null);hot=false}
   if(tool==='objects')positionPins();
   if(time-mapTime>70){drawMap();mapTime=time}

@@ -9,6 +9,68 @@ from fly import server
 OUT = ROOT / "docs" / "screenshots"
 
 
+def exercise_tree(page):
+    page.click("#sceneMode")
+    page.mouse.click(720, 460)
+    page.wait_for_function("() => /#118[67]/.test(document.querySelector('#meshSummary').textContent)")
+    page.click("#treeParent")
+    assert "group107" in page.inner_text("#meshSummary")
+    page.fill("#sceneSearch", "group107")
+    assert page.locator("#sceneTree .node").count() == 4
+    page.click("#mesh-node-1185 .symbol")
+    assert page.locator("#sceneTree .node").count() == 2
+    page.click("#mesh-node-1185 .symbol")
+    page.dblclick("#mesh-node-1185 .label")
+    page.fill("#sceneSearch", "")
+    assert page.locator("#sceneTree").evaluate("el => el.scrollTop > 0")
+    page.mouse.move(10, 10)
+    page.wait_for_timeout(450)
+    page.screenshot(path=OUT / "scene-tree.png")
+
+    def apply_delta(value):
+        page.fill("#moveX", value)
+        page.click("#changeMesh button[type=submit]")
+
+    # A selected descendant must not be transformed twice.
+    page.click("#mesh-node-1186", modifiers=["Control"])
+    assert "2 meshes" in page.inner_text("#meshDetails")
+    apply_delta("14")
+    assert "0 vertices" in page.inner_text("#dirty")
+    assert "12-unit limit" in page.inner_text("#toast")
+    apply_delta("0.5")
+    assert "680 vertices" in page.inner_text("#dirty")
+    page.click("#undo")
+    assert "0 vertices" in page.inner_text("#dirty")
+    page.click("#redo")
+    with page.expect_download() as downloaded:
+        page.click("#save")
+    project = json.loads(downloaded.value.path().read_bytes())
+    assert len(project["terrain"]) == 680
+    page.set_input_files("#file", downloaded.value.path())
+    page.wait_for_function("() => document.querySelector('#toast').hidden")
+    assert "680 vertices" in page.inner_text("#dirty")
+    page.fill("#sceneSearch", "#1185")
+    page.dblclick("#mesh-node-1185 .label")
+    page.click("#treeReset")
+    assert "0 vertices" in page.inner_text("#dirty")
+    page.click("#mesh-node-1186")
+    page.fill("#turnY", "10")
+    page.fill("#meshScale", "95")
+    apply_delta("0.1")
+    assert "144 vertices" in page.inner_text("#dirty")
+    page.click("#undo")
+    page.click("#treeParent")
+    page.keyboard.down("Shift")
+    page.mouse.move(720, 460)
+    page.mouse.down()
+    page.mouse.move(766, 482, steps=4)
+    page.mouse.up()
+    page.keyboard.up("Shift")
+    assert "680 vertices" in page.inner_text("#dirty")
+    page.keyboard.press("Control+z")
+    assert "0 vertices" in page.inner_text("#dirty")
+
+
 def exercise(page, url):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -131,6 +193,10 @@ def exercise(page, url):
     assert "CONSTR_telaga" in page.inner_text("#shapeInfo")
     assert "NC_telega" not in page.inner_text("#meshName")
     assert "0 vertices" in page.inner_text("#dirty")
+    page.uncheck("#coll")
+    page.check("#textures")
+    page.locator("#opacity").evaluate("el => { el.value = 20; el.dispatchEvent(new Event('input')) }")
+    exercise_tree(page)
     assert not errors, errors
 
 

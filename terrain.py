@@ -36,7 +36,8 @@ class World:
     def __init__(self, data):
         self.data = data
         self.parts = []
-        self.parents = []
+        self.tree = []
+        ancestors = []
         self.materials = {}
         self.count = 0
         for path,kind,name,fields in scene(data):
@@ -48,7 +49,13 @@ class World:
                 continue
             mid = int(array(data,fields,0x3408,"<u4")[1])
             check(mid == len(self.parts))
-            self.parents.append(path[-1] if path else "")
+            # MESH nodes arrive in preorder. Names may repeat even within a
+            # group, so keep the ID of the actual enclosing node.
+            while ancestors and ancestors[-1][0] >= len(path):
+                ancestors.pop()
+            parent = ancestors[-1][1] if ancestors else -1
+            self.tree.append((name, parent))
+            ancestors.append((len(path), mid))
             xyz = array(data,fields,0x7411,skip=4).reshape(-1,3) if 0x7411 in fields else np.empty((0,3))
             self.parts.append((name,fields,self.count,xyz))
             self.count += len(xyz)
@@ -74,11 +81,12 @@ class World:
             flags = int(array(self.data,fields,0x3408,"<u4")[4])
             collidable = mid in self.solid and not (flags & NO_COLLISION)
             shape = bool(flags & COLLISION_SHAPE) and mid in self.solid
+            parent = self.tree[mid][1]
             parts.append([name,start,len(pts),collidable,len(indices)//3,len(tri),
-                          shape,self.parents[mid],mid])
+                          shape,self.tree[parent][0] if parent >= 0 else "",mid])
             positions.extend(pts.ravel().tolist())
             indices.extend((tri+start).ravel().tolist())
-        return dict(track=track.path.name, source=track.digest, parts=parts, xyz=positions,
+        return dict(track=track.path.name, source=track.digest, parts=parts, tree=self.tree, xyz=positions,
                     triangles=indices, route=track.route, markers=track.original, types=track.types, bounds=track.bounds,
                     materials=materials, palette=self.materials)
 
