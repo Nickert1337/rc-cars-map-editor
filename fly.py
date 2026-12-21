@@ -13,8 +13,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from circuits import GAME, JOURNAL, ROOT, Track, activate, catalog, check, ensure_idle, restore
 from e2e.launch import MapFile, start_game
+from city_export import install_city
 from terrain import World, digest
-from surfaces import surface_buffer
+from surfaces import CITY_MATERIALS, city_materials, surface_buffer
 
 
 def open_editor(url):
@@ -41,13 +42,20 @@ class Session:
         self.watcher = None
         self.quick_thread = None
         self.quick_error = None
+        self.journal_info = None
         self.lock = threading.Lock()
 
     def status(self):
-        active = before = None
+        active = before = city = None
         if self.journal.exists():
-            journal = json.loads(self.journal.read_text(encoding="utf-8"))
-            active, before = journal["track"], journal["before"]
+            stat = self.journal.stat()
+            signature = (stat.st_ino, stat.st_mtime_ns, stat.st_size)
+            if not self.journal_info or signature != self.journal_info[0]:
+                journal = json.loads(self.journal.read_text(encoding="utf-8"))
+                self.journal_info = signature, journal["track"], journal["before"], journal.get("city")
+            _, active, before, city = self.journal_info
+        else:
+            self.journal_info = None
         test = self.quick_error
         running = self.quick_thread is not None
         if running:
@@ -59,29 +67,36 @@ class Session:
                 test = "Click Play in Steam" if (GAME/"debug.gm").exists() else "Waiting for race"
             else:
                 test = "Race confirmed" if result == 0 else "Test failed. See e2e/runs."
-        return dict(active=active, before=before, test=test, watching=running,
+        return dict(active=active, before=before, city=city, test=test, watching=running,
                     quick=self.quick_thread is not None)
 
-    def quick_test(self, key, request):
-        track = Track(self.maps[key], False)
-        track.load(request["project"])
+    def quick_test(self, key, request, city=None):
+        path = self.maps[key]
         spawn = request["spawn"]
         check(isinstance(spawn, list), "Invalid start position")
-        track.validate("Player", spawn)
-        track.values["Player"] = tuple(spawn)
+        if city is None:
+            track = Track(path, False)
+            track.load(request["project"])
+            track.validate("Player", spawn)
+            track.values["Player"] = tuple(spawn)
+        else:
+            city["markers"]["Player"] = spawn
         ensure_idle()
         script = MapFile(GAME/"debug.gm", key)
         with ExitStack() as cleanup:
             script.create()
             cleanup.callback(script.remove)
-            if track.terrain or track.values != track.original:
-                activate(track, self.journal)
+            if city is not None or track.terrain or track.values != track.original:
+                if city is not None:
+                    install_city(path, city, self.journal)
+                else:
+                    activate(track, self.journal)
                 journal_id = self.journal.stat()
 
                 def undo():
                     check(self.journal.exists() and os.path.samestat(self.journal.stat(), journal_id),
                           "Recovery file changed. Check the installed track.")
-                    restore([track.path], self.journal)
+                    restore([path], self.journal)
 
                 cleanup.callback(undo)
             process = start_game(GAME, minimized=True)
@@ -120,7 +135,16 @@ class Session:
                 key = request["key"]
                 check(key in self.maps, "Unknown track")
                 path = self.maps[key]
-                if name == "apply":
+                if name in ("install-city", "quick-city"):
+                    check(key == "Urban_2" and not state["active"], "Restore the active slot first.")
+                    check(not (GAME/"debug.gm").exists(), "A debug.gm file already exists.")
+                    check(isinstance(request.get("city"), dict), "Missing City scene.")
+                    self.watcher = None
+                    if name == "quick-city":
+                        self.quick_test(key, request, request["city"])
+                    else:
+                        install_city(path, request["city"], self.journal)
+                elif name == "apply":
                     track = Track(path, False)
                     track.load(request["project"])
                     activate(track, self.journal)
@@ -150,6 +174,7 @@ def server(initial=None, *, session=None):
     assets = {"": ROOT/"world.html", "world.js": ROOT/"world.js", "boot.js": ROOT/"boot.js",
               "surfaces.js":ROOT/"surfaces.js", "hierarchy.js":ROOT/"hierarchy.js",
               "city.js":ROOT/"city.js", "city-art.js":ROOT/"city-art.js",
+              "city-drive.js":ROOT/"city-drive.js",
               "handles.js":ROOT/"handles.js", "spawn.js":ROOT/"spawn.js"}
     for lib in ("three.module.min.js","three.core.min.js"):
         assets[lib] = ROOT/"node_modules"/"three"/"build"/lib
@@ -167,7 +192,8 @@ def server(initial=None, *, session=None):
             self.connection.settimeout(15)
             try:
                 size = int(self.headers.get("Content-Length", "0"))
-                check(0 < size <= 16*1024*1024, "Invalid project size")
+                limit = 64 if self.path in (prefix+"install-city", prefix+"quick-city") else 16
+                check(0 < size <= limit*1024*1024, "Invalid project size")
                 request = json.loads(self.rfile.read(size))
                 result = session.command(self.path[len(prefix):], request)
                 self.respond(json.dumps(result).encode(), "application/json")
@@ -187,7 +213,10 @@ def server(initial=None, *, session=None):
                     body = assets[name].read_bytes()
                     mime = "text/javascript" if name else "text/html"
                 elif name=="catalog":
-                    body=json.dumps(dict(maps=list(maps),initial=initial)).encode()
+                    body=json.dumps(dict(maps=list(maps),initial=initial,materials=CITY_MATERIALS)).encode()
+                elif name=="city-materials":
+                    mime="application/octet-stream"
+                    body=city_materials()
                 elif name=="status":
                     with session.lock:
                         body=json.dumps(session.status()).encode()

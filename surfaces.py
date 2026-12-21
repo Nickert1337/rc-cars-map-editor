@@ -8,6 +8,25 @@ from circuits import GAME, ROOT, check, chunks, scene
 from terrain import array, faces
 
 
+CITY_MATERIALS = ("floor_2", "beton", "beton_2", "beton_3", "wall_t2", "wall_3",
+                  "asphalt", "Sand_gravel_01", "wood_05", "wood_06", "wood_board",
+                  "wood_red", "wood_blue", "wood_wight", "tile", "metall", "rust_05",
+                  "sea", "flora_7", "grass", "window", "border")
+
+
+def city_materials():
+    """Resolve the fixed City palette using the same installed library as stock scenes."""
+    data = bytearray()
+    try:
+        for name, image in native_images(CITY_MATERIALS):
+            w, h, pixels = rgba(image)
+            data.extend(struct.pack("<III", CITY_MATERIALS.index(name), w, h))
+            data.extend(pixels)
+    except (RuntimeError, OSError, subprocess.SubprocessError):
+        return b""
+    return data
+
+
 def rgba(data):
     check(len(data)>=160 and data[:4]==b"MISC","Unknown CSI format")
     width,height,stride=struct.unpack_from("<3I",data,16)

@@ -1,5 +1,34 @@
 import * as T from './three.module.min.js';
 
+const installed={
+  pavers:'beton',wet:'asphalt',tarmac:'asphalt',gravel:'Sand_gravel_01',
+  masonry:'wall_3',brick:'wall_t2',tiles:'tile',wood:'wood_05',timber:'wood_06',
+  woodPaint:'wood_board',water:'sea',canopy:'flora_7',hedge:'grass',steel:'metall',
+  rust:'rust_05',concrete:'beton_2',plaster:'beton_3',stone:'floor_2',
+  redPaint:'wood_red',bluePaint:'wood_blue',ivory:'wood_wight'
+};
+
+export function stockName(name){
+  return installed[name]||({window:'window',lit:'window',chevrons:'border',stripe:'wood_red',
+    glow:'wood_wight',clock:'metall'}[name]||'wood_board');
+}
+
+let library;
+async function stockMaps(names){
+  if(!library)library=fetch('city-materials').then(async response=>{
+    if(!response.ok)throw Error('Local City materials unavailable.');
+    const data=await response.arrayBuffer(),images=new Map();
+    for(let i=0;i<data.byteLength;){
+      const [id,w,h]=new Uint32Array(data,i,3);
+      i+=12;
+      images.set(names[id],[new Uint8Array(data,i,w*h*4),w,h]);
+      i+=w*h*4;
+    }
+    return images;
+  }).catch(()=>{library=null;return new Map()});
+  return library;
+}
+
 // All patterns are drawn locally. Keep random streams independent of scene layout.
 export function randomStream(seed){
   return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
@@ -87,7 +116,13 @@ function paint(name,night){
     rect(5,18,502,476,'#ffdfaa');rect(8,28,496,456,color);
     g.fillStyle='#ffefc2';g.textAlign='center';g.textBaseline='middle';
     g.font='900 86px Georgia';g.scale(1,3.3);g.fillText(text,256,80,453);
-  }else throw Error('Unknown city texture '+name);
+  }else if(name==='canopy'){
+    for(let i=0;i<2200;i++){
+      const a=i*2.39,r=225*Math.sqrt(rand());
+      rect(243+r*Math.cos(a),287+.8*r*Math.sin(a),20,22,rand()>.5?'#607035':'#40582f');
+    }
+  }else if(installed[name])rect(0,0,512,512,'#a69b90');
+  else throw Error('Unknown city texture '+name);
   const pixels=g.getImageData(0,0,512,512);
   for(let i=0;i<pixels.data.length;i+=4){
     const grain=(rand()-.5)*24;
@@ -102,7 +137,7 @@ function paint(name,night){
 
 // Streaks on the paving use the row of lamps and the tram's two headlights.
 // The projected highlights shift as the camera moves past the light source.
-function wetStone(shader){
+function wetStone(shader,beamZ){
   shader.vertexShader='varying vec3 street;\n'+shader.vertexShader.replace(
     '#include <begin_vertex>','#include <begin_vertex>\n street=position;');
   shader.fragmentShader='varying vec3 street;\n'+shader.fragmentShader.replace(
@@ -119,13 +154,15 @@ function wetStone(shader){
         shine+=vec3(1.,.51,.14)*(.65*exp(-s*s)+.43*exp(-.24*dot(p-l,p-l)));
       }
     }
-    vec2 beam=vec2(abs(p.x+2.95)-.935,p.y-10.4);
+    vec2 beam=vec2(abs(p.x+2.95)-.935,p.y-(${beamZ}));
     shine+=vec3(1.,.72,.29)*1.48*exp(-beam.x*beam.x*2.-beam.y*beam.y*.15);
     outgoingLight+=shine*(.16+1.5*pow(texture2D(map,vMapUv).r,.8));
     #include <opaque_fragment>`);
 }
 
-export function citySurfaces(model,xyz){
+export async function citySurfaces(model,xyz,names){
+  const images=await stockMaps(names);
+  const gameMaps=new Set();
   // Batch by material while keeping the editor's original vertex numbers.
   const geom=new T.BufferGeometry(),batches=new Map(),maps=new Map(),materials=[];
   for(const [,,,solid,offset,count] of model.parts){
@@ -139,11 +176,23 @@ export function citySurfaces(model,xyz){
   let cursor=0;
   for(const [key,indices] of batches){
     const name=model.palette[key>>1];
-    if(name!=='plain'&&name!=='glow'&&!maps.has(name))maps.set(name,paint(name,model.night));
+    if(name!=='plain'&&name!=='glow'&&!maps.has(name)){
+      const pixels=images.get(installed[name]);
+      if(pixels){
+        const map=new T.DataTexture(...pixels);
+        map.colorSpace=T.SRGBColorSpace;
+        map.wrapS=map.wrapT=T.RepeatWrapping;
+        map.generateMipmaps=true;
+        map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;
+        map.anisotropy=8;map.needsUpdate=true;
+        maps.set(name,map);gameMaps.add(installed[name]);
+      }else maps.set(name,paint(name,model.night));
+    }
     const bright=['glow','lit','clock','chevrons'].includes(name)||name.startsWith('sign/');
     const Type=bright?T.MeshBasicMaterial:T.MeshLambertMaterial;
     const mat=new Type({side:T.DoubleSide,vertexColors:true,map:maps.get(name)||null});
-    if(name==='wet')mat.onBeforeCompile=wetStone;
+    if(name==='canopy')mat.alphaTest=.44;
+    if(name==='wet')mat.onBeforeCompile=shader=>wetStone(shader,model.source.endsWith('-1')?10.4:-1.1);
     mat.userData.solid=Boolean(key&1);
     index.set(indices,cursor);
     geom.addGroup(cursor,indices.length,materials.length);cursor+=indices.length;
@@ -157,7 +206,7 @@ export function citySurfaces(model,xyz){
   const mesh=new T.Mesh(geom,materials);
   mesh.castShadow=mesh.receiveShadow=true;
   mesh.frustumCulled=false;
-  return {mesh,total:maps.size,expected:maps.size,
+  return {mesh,total:maps.size,expected:maps.size,stock:gameMaps.size,
     refresh(){
       geom.attributes.position.needsUpdate=true;
       geom.computeVertexNormals();

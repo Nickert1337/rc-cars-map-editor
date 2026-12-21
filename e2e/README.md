@@ -8,6 +8,12 @@ Use [Test quick](../README.md#start-a-race-at-the-camera-target) to drive from t
 
 The editor refuses to replace an existing `debug.gm` or applied variant. A background thread waits for the game process to exit and then restores the track and removes its own unchanged script, even if the browser has closed. Avoid stopping Python during a test. If recovery is interrupted, quit RC Cars, keep `active-variant.json` and use **Restore original** in the same editor folder. Check any remaining `debug.gm` before moving it aside. A quick test writes just one line such as `Map Beach_1`.
 
+## City courses
+
+City uses the Urban 2 slot. For a passive race check, save the project, back up the original, choose **Export to Urban 2**, then **Test via Steam**. Click Play in Steam. After quitting the race and game, choose **Restore Urban 2**. The HUD check confirms a race started. Inspect the jump, counters, shop and collision behavior manually. The moving shoppers are an editor preview feature.
+
+City **Test quick** uses `Map Urban_2` and restores the original on exit. The headless integration test exercises export and recovery in a temporary directory. It never starts the game.
+
 ## One-time Steam setup
 
 1. Set the game to windowed 1920 × 1080 for races. The HUD checks expect the English interface at this resolution. The menu may use a different resolution.

@@ -27,9 +27,46 @@ class EditorTests(unittest.TestCase):
 
     def post(self, name, origin=None, **data):
         headers = {"Content-Type": "application/json", "Origin": origin or "http://" + self.httpd.authority}
-        body = json.dumps(dict(key="Beach_1", **data)).encode()
+        body = json.dumps({"key": "Beach_1", **data}).encode()
         with urlopen(Request(self.httpd.url + name, body, headers), timeout=5) as response:
             return json.load(response)
+
+    @patch("circuits.ensure_idle")
+    @patch("city_export.ensure_idle")
+    @patch("fly.ensure_idle")
+    @patch("fly.start_game")
+    def test_city_commands_use_only_urban_2(self, start, *_):
+        from test_city_export import fixture as slot, sample
+        path = self.path.with_name("urban_2.sb")
+        path.write_bytes(slot())
+        self.session.maps["Urban_2"] = path
+        data = dict(key="Urban_2", city=sample())
+        with patch("fly.GAME", path.parent):
+            with self.assertRaises(HTTPError):
+                self.post("install-city", city=sample())
+            state = self.post("install-city", **data)
+            self.assertEqual(state["city"], "City_2.sb")
+            self.assertEqual(Track(path, False).route, data["city"]["route"])
+            with self.assertRaises(HTTPError):
+                self.post("quick-city", **data, spawn=[1,.5,-2,90])
+            self.post("restore", active=path.name)
+            self.assertEqual(path.read_bytes(), slot())
+            start.assert_not_called()
+            quit_game = threading.Event()
+            start.return_value.wait.side_effect = lambda: 0 if quit_game.wait(10) else 1
+            try:
+                status = self.post("quick-city", **data, spawn=[1,.5,-2,90])
+                worker = self.session.quick_thread
+                self.assertTrue(status["quick"])
+                self.assertEqual(Track(path, False).values["Player"], (1,.5,-2,90))
+                self.assertEqual((path.parent/"debug.gm").read_bytes(), b"Map Urban_2\r\n")
+                start.assert_called_once_with(path.parent, minimized=True)
+            finally:
+                quit_game.set()
+            worker.join(3)
+            self.assertFalse(self.session.journal.exists() or (path.parent/"debug.gm").exists())
+            self.assertEqual(path.read_bytes(), slot())
+            self.assertEqual(self.path.read_bytes(), fixture())
 
     @patch("circuits.ensure_idle")
     def test_project_and_restore(self, idle):

@@ -178,37 +178,73 @@ def exercise_tree(page):
 
 
 def exercise_city(page, ready, capture):
-    # Check the swept route against the actual meshes, including bridge decks.
-    conflicts = page.evaluate("""async () => {
-        const {makeCity,examples}=await import('./city.js');
-        const T=await import('./three.module.min.js');
-        const hits=new Set();
-        for(const key of Object.keys(examples)){
-            const m=makeCity(key);
-            const path=new T.CatmullRomCurve3(m.route.map(n=>new T.Vector3().fromArray(m.markers[n])),true);
-            const solids=m.parts.filter(part=>part[3]).map(([name,first,num,,start,count])=>{
-                const bounds=new T.Box3().setFromArray(m.xyz.slice(3*first,3*(first+num)));
-                return {name,bounds,start,count};
-            });
-            const tri=new T.Triangle(),box=new T.Box3(),pos=new T.Vector3(),size=new T.Vector3(.86,.61,.86);
-            for(let i=0;i<500;i++){
-                path.getPointAt(i/500,pos);
-                pos.y+=.36;
-                box.setFromCenterAndSize(pos,size);
-                for(const {name,bounds,start,count} of solids){
-                    if(!box.intersectsBox(bounds))continue;
-                    for(let j=3*start;j<3*(start+count);j+=3){
-                        tri.a.fromArray(m.xyz,3*m.triangles[j]);
-                        tri.b.fromArray(m.xyz,3*m.triangles[j+1]);
-                        tri.c.fromArray(m.xyz,3*m.triangles[j+2]);
-                        if(box.intersectsTriangle(tri)){hits.add(key+' '+name);break}
-                    }
-                }
-            }
+    # Follow the road height through sloped sections and the double-level crossing.
+    conflicts = page.evaluate("""async()=>{
+      const {makeCity,examples}=await import('./city.js');
+      const T=await import('./three.module.min.js');
+      const {cityCollision,driver,suspension,shoppers}=await import('./city-drive.js');
+      const results=[];
+      for(const key of Object.keys(examples)){
+        const m=makeCity(key);
+        const curve=new T.CatmullRomCurve3(m.route.map(n=>new T.Vector3(...m.markers[n].slice(0,3))),true);
+        const p=new T.Vector3(),probe=cityCollision(m,m.xyz),conflicts=new Set();
+        const step=suspension(probe);
+        let y=m.markers.cp_1[1]-.08,flight=0;
+        for(let i=0;i<1600;i++){
+          curve.getPointAt(i/1600,p);
+          const n=step(p.x,y,p.z,curve.getLength()/(1600*5.5));
+          if(n.airborne)flight++;
+          if(n.hit||Math.abs(n.floor-(p.y-.08))>.23){
+            conflicts.add((n.hit||'height')+' '+Math.round(p.x)+' '+Math.round(p.z));
+            y=p.y-.08;
+          }else y=n.floor;
         }
-        return [...hits];
+        if(key==='City_1'&&flight<28)results.push('No flight over barge');
+        if(m.shoppers.length){
+          const crowd=shoppers(m,m.xyz),a=crowd.actors[0];
+          const test=cityCollision(m,m.xyz,crowd);
+          const center=a.home.getCenter(new T.Vector3());
+          if(test(center.x,0,center.z).hit!==a.name)results.push('Shopper missing');
+          crowd.walk(2.9);
+          const moved=a.bounds.getCenter(new T.Vector3());
+          if(test(moved.x,0,moved.z).hit!==a.name||test(center.x,0,center.z).hit===a.name)
+            results.push('Shopper did not cross');
+        }
+        if(conflicts.size)results.push([key,...conflicts]);
+        if(key==='City_3'&&!(probe(1.84,0,7).floor<.1&&probe(1.84,2.24,7).floor>2.2))
+          results.push('Rail crossing heights');
+        const stunt=driver(m,m.xyz,m.practice.start);
+        if(key==='City_1'){
+          for(let tick=0;tick<200&&stunt.position.x>-6;tick++){
+            const hit=stunt.advance(1/60,1,0);
+            if(hit){results.push('Could not land '+hit);break}
+          }
+          if(stunt.position.x>-6||stunt.position.y>.1)results.push('Jump short');
+        }
+        const start=m.markers.Player;
+        function drive(xyz){
+          const car=driver(m,xyz,start);
+          let hit;
+          for(let j=0;j<600&&!hit;j++)hit=car.advance(.05,1,0);
+          if(hit!=='Chicane barrier')results.push([key,hit]);
+          return start[2]-car.position.z;
+        }
+        const moved=m.xyz.slice();
+        const [,first,count]=m.parts.find(([name])=>name==='Chicane barrier');
+        const center=new T.Box3().setFromArray(moved.slice(3*first,3*(first+count))).getCenter(p);
+        for(let i=first;i<first+count;i++){
+          moved[i*3]+=start[0]-center.x;
+          moved[i*3+2]+=start[2]-1.6-center.z;
+        }
+        if(!(drive(m.xyz)>5&&drive(moved)<1.2))results.push(key+' barrier did not move');
+      }
+      return results;
     }""")
     assert not conflicts, conflicts
+    def intercept_city(route):
+        route.fulfill(json=dict(quick=False, watching=False))
+
+    page.route("**/quick-city", intercept_city)
     for i, title in enumerate(("Canal Loop", "Market Square", "Last Tram"), 1):
         key = f"City_{i}"
         page.click("#sceneMode")
@@ -216,7 +252,27 @@ def exercise_city(page, ready, capture):
         ready(key)
         assert page.inner_text("#demoTitle") == title
         assert page.is_hidden("#playtest") and page.is_disabled("#apply") and page.is_disabled("#quick")
+        assert "from RC Cars" in page.inner_text("#textureStatus")
+        assert page.is_enabled("#installCity") and page.is_enabled("#cityQuick")
         capture("city-" + str(i))
+        with page.expect_response("**/quick-city") as quick:
+            page.click("#cityQuick")
+        data = quick.value.request.post_data_json
+        assert data["key"] == "Urban_2" and data["city"]["track"] == key + ".sb"
+        assert len(data["spawn"]) == 4 and len(data["city"]["triangles"]) > 30000
+        page.wait_for_function("() => !document.querySelector('#cityQuick').disabled")
+        page.click("#drive")
+        assert page.inner_text("#drive") == "Stop driving"
+        page.keyboard.down("w")
+        page.wait_for_timeout(650)
+        page.keyboard.up("w")
+        page.keyboard.press("r")
+        page.keyboard.press("Escape")
+        assert page.inner_text("#drive") == "Drive in editor"
+        page.click("#practice")
+        assert page.inner_text("#drive") == "Stop driving"
+        capture("stunt-" + str(i))
+        page.keyboard.press("Escape")
         page.click("#ride")
         page.wait_for_function("() => document.querySelector('#rideProgress').value > 0.01")
         page.keyboard.press("Escape")
@@ -408,7 +464,7 @@ def main():
         thread = threading.Thread(target=httpd.serve_forever, daemon=True)
         thread.start()
         try:
-            browser = pw.chromium.launch(headless=True, args=["--enable-unsafe-swiftshader"])
+            browser = pw.chromium.launch(headless=True, args=["--enable-gpu", "--enable-unsafe-swiftshader"])
             page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="en-US", accept_downloads=True)
             page.route("**/*", lambda route: route.continue_() if route.request.method == "GET" else route.abort())
             exercise(page, httpd.url)

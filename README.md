@@ -33,23 +33,32 @@ python fly.py
 
 ## Amsterdam examples
 
-Open the circuit list and scroll to **Amsterdam · Examples**. The three City scenes share a fictional Dutch neighborhood. The editor builds the scenery, signs and surface textures locally from [city.js](city.js) and [city-art.js](city-art.js). These examples use original artwork and the same scene tree, mesh handles and project tools as the installed tracks.
+Open **Amsterdam · Examples** in the circuit list. The [City generator](city.js) builds three fictional courses with editable meshes, checkpoints and player starts. The [material loader](city-art.js) reads street, brick, wood, water, foliage and other textures from your local game. The texture status shows how many came from RC Cars. Signs, window details and lighting use editor artwork. A fallback is available when the game texture helper is missing.
 
-| Circuit | Route | What to try |
-|---|---|---|
-| [City 1 · Canal Loop](docs/screenshots/city-1.png) | Two raised bridges connect the quays past houseboats and cafes. | Search for **Houseboat** in Scene and move one along the canal. |
-| [City 2 · Market Square](docs/screenshots/city-2.png) | A slalom winds between fruit crates under lines of pennants. | Move a **Produce crate** and adjust a waypoint in Dynamic. |
-| [City 3 · Last Tram](docs/screenshots/city-3.png) | Follow the rails past a blue tram and turn back under the overhead wires. | Find **Blue tram** in Scene or explore the square at night. |
+| Course | Challenge | Practice from the right panel |
+| --- | --- | --- |
+| [City 1 · Canal Loop](docs/screenshots/city-1.png) | Weave between roadworks, jump a freight barge and return via a narrow pontoon. | [Try the jump](docs/screenshots/stunt-1.png) starts you facing the ramp. Hold W and keep straight. |
+| [City 2 · Market Square](docs/screenshots/city-2.png) | Dodge shoppers, dive under two market counters and climb the loading dock. | [Go under a stall](docs/screenshots/stunt-2.png) lines you up with the apple stand. Watch the legs of the counter. |
+| [City 3 · Last Tram](docs/screenshots/city-3.png) | Race under the flyover, weave through a bike shop and cross above the tram tracks. | [Enter bike shop](docs/screenshots/stunt-3.png) starts outside the entrance. Steer between the displays. |
 
 ![Canal Loop with houseboats and gabled houses in the editor](docs/screenshots/city-1.png)
 
 ![Market Square with striped market stalls, fruit crates and a slalom](docs/screenshots/city-2.png)
 
-![Last Tram with a lit tram and clock tower](docs/screenshots/city-3.png)
+![Last Tram with a raised crossing and clock tower](docs/screenshots/city-3.png)
 
-Choose **Preview lap** for a low camera ride along the checkpoint and waypoint curve. Press **Esc** to stop and fly freely. **Go to start** framing is separate from the preview, which begins at the first gate. Turn on **Route and gates** to see the control points. If you change a road or move an obstacle, adjust the route separately.
+**Drive in editor** starts at Player. Use **WASD** or the arrow keys to accelerate, brake, reverse and turn. **R** resets to your current start or practice point. **Esc** returns to free flight. The driving preview uses a simplified car, gravity, collision checks against the edited geometry and shoppers walking across the route. RC Cars has its own physics.
 
-**City is editor-only.** The preview does not simulate car physics or collisions. The tram, boats, scenery and painted lighting are static. **Save as…** stores your changes in a JSON project that you can reopen with **Open project**. It uses the corresponding version of the generated base layout. City scenes have no installed game slots or playable RC Cars scene files. The editor hides the game launch and installation controls for these projects.
+**Preview lap** follows the gate and waypoint curve at a steady speed with shoppers at their initial positions. It stops at obstacles. Enable **Route and gates** to see where to adjust the route after moving a mesh. **Save as…** stores your edits in a JSON project. Older projects reopen with their original layout.
+
+### Try a City export
+
+The export is experimental. Back up Urban 2, save your project and quit RC Cars first. The editor uses the installed **Urban 2** slot for one City at a time. Keep `active-variant.json` until the original has been restored.
+
+- **Test quick** temporarily exports your edits and requests a minimized race. Hover over the button to inspect the proposed start. If the camera has no usable target, City uses Player. Quit the game to restore Urban 2 automatically.
+- **Export to Urban 2** installs the current scene until you restore it. Choose **Test via Steam** and follow the [Steam setup](e2e/README.md), or select Urban 2 in the game. Quit RC Cars, then choose **Restore Urban 2**. If the editor has been closed, reopen it from the same directory and use **Restore original**.
+
+The export includes solid meshes, the collision grid, game material references, lighting, Player and the route. Shoppers export as static obstacles. The original slot supplies NPCs, sounds and shortcut metadata. The exporter does not rebuild AI splines or the minimap. Lighting and signs can look different in RC Cars. The automated checks verify the scene file and recovery. Confirm driving and appearance in the game before relying on an export.
 
 ## Make a track variant
 
@@ -128,7 +137,7 @@ Keep `active-variant.json` in the editor directory until restoration succeeds. I
 
 ## Scope and limits
 
-- The editor reshapes existing meshes and moves existing markers. It cannot create new triangles, spawn new object types or add an eleventh track slot.
+- For installed tracks, editing is limited to existing geometry and markers. City generates its own geometry and reuses an existing slot.
 - **Game textures** and **Baked lighting** are independent view controls when textures are available. The preview uses a procedural sky, static water and simplified transparency. Movable instances appear as pins. The game renders their actual models.
 - The dotted route and gate outlines are guides. Changing a checkpoint does not move separately modeled decorations or rebuild AI paths, shortcut zones or lighting.
 - Terrain editing is experimental. Applying changes updates triangle normals, bounds and the collision index. Large deformations can still cause gaps, overlaps and incorrect collisions. Each vertex can move up to 12 game units. **Selected mesh only** can open seams. **Collidable meshes only** filters whole meshes and cannot guarantee that a particular face is drivable.
@@ -146,4 +155,4 @@ python -m unittest discover -v
 npm.cmd run screenshots
 ```
 
-The full suite needs the local game and the 32-bit texture helper. Review the images in `docs/screenshots` and commit updated images with the change. Keep local projects, recovery files, Steam configuration, game data and run reports out of Git.
+The full suite needs the local game and the 32-bit texture helper. The City round-trip test uses a temporary copy of Urban 2 and a private recovery journal. Review the images in `docs/screenshots` and commit updated images with the change. Keep local projects, recovery files, Steam configuration, game data and run reports out of Git.

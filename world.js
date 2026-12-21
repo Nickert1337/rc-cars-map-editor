@@ -3,7 +3,8 @@ import {fetchSurfaces} from './surfaces.js';
 import {createHierarchy} from './hierarchy.js';
 import {createHandles} from './handles.js';
 import {clearStart} from './spawn.js';
-import {examples,makeCity} from './city.js';
+import {examples,makeCity,exportCity} from './city.js';
+import {cityCollision,driver,shoppers,suspension} from './city-drive.js';
 import {citySurfaces} from './city-art.js';
 const $=id=>document.getElementById(id);
 const vec=(...a)=>new T.Vector3(...a);
@@ -56,7 +57,7 @@ brush.visible=ring.visible=false;scene.add(brush,ring);
 const ray=new T.Raycaster(), pointer=new T.Vector2();
 let model, display, wire, geometry, original, xyz, partIndex, fullIndices, collisionIndices;
 let shapes,shapeLines;
-let surfaces, surfaceLoad;
+let surfaces, surfaceLoad, materialNames=[];
 let current, project={}, busy=false, tool='fly', drag=null, inside=false, dirty=false, timer;
 let history=[],future=[], altered=new Set(), hot=false;
 const keys=new Set();
@@ -231,7 +232,7 @@ function buildRoute(){
 }
 function applyIndices(){
   geometry.setIndex($('coll').checked?collisionIndices:fullIndices);
-  wire.visible=$('wire').checked;route.visible=$('route').checked&&!riding;
+  wire.visible=$('wire').checked;route.visible=$('route').checked&&!riding&&!car;
   shapes.visible=$('shapes').checked;
   shapeLines.visible=shapes.visible&&wire.visible;
   $('opacity').disabled=!shapes.visible;
@@ -252,11 +253,12 @@ async function loadSurfaces(){
   const request=surfaceLoad=new AbortController();
   $('textureStatus').textContent='Loading textures…';
   try{
-    const result=model.demo?citySurfaces(model,xyz):await fetchSurfaces(current,model,xyz,renderer,request.signal);
+    const result=model.demo?await citySurfaces(model,xyz,materialNames):await fetchSurfaces(current,model,xyz,renderer,request.signal);
     if(request.signal.aborted){result.dispose();return}
     surfaces=result;
     scene.add(surfaces.mesh);
     $('textureStatus').textContent=surfaces.total+' / '+surfaces.expected+' textures loaded';
+    if(model.demo)$('textureStatus').textContent+=surfaces.stock?' · '+surfaces.stock+' from RC Cars':' · fallback';
     applyIndices();hot=true;
   }catch(err){
     if(request.signal.aborted)return;
@@ -269,6 +271,8 @@ function remake(){
   surfaceLoad?.abort();surfaces?.dispose();surfaces=null;
   $('demo').hidden=!model.demo;$('playtest').hidden=!!model.demo;
   $('demoTitle').textContent=model.demo||'';
+  $('practice').hidden=!model.practice;
+  $('practice').textContent=model.practice?.label||'';
   $('textureLabel').textContent=model.demo?'City textures':'Game textures';
   $('lightLabel').textContent=model.demo?'Shadows':'Baked lighting';
   sky.material.uniforms.night.value=!!model.night;
@@ -348,7 +352,7 @@ async function load(key,obj={}){
   busy=true;finish();keys.clear();notice('Loading terrain…',0);
   try{
     stopRide();
-    const next=Object.hasOwn(examples,key)?makeCity(key):await get('scene/'+key);
+    const next=Object.hasOwn(examples,key)?makeCity(key,obj.source):await get('scene/'+key);
     if(!next.tree||next.parts[0]?.length<9)throw Error('Restart Editor 3D.cmd to load the updated mesh data.');
     if(obj.track&&(obj.source!==next.source||obj.track!==next.track||![1,2].includes(obj.version)))throw Error('The base track has changed. Restore any active variant first.');
     for(const [id,value] of Object.entries(obj.labels||{})){
@@ -694,6 +698,12 @@ canvas.onwheel=e=>{
 };
 window.addEventListener('keydown',e=>{
   if($('guide').open||$('finder').open||$('renameDialog').open)return;
+  if(car){
+    if(e.code==='Escape')stopRide();
+    else if(e.code==='KeyR')startDrive(practice);
+    else keys.add(e.code);
+    e.preventDefault();return;
+  }
   if(drag?.tree){
     if(e.code==='Escape')cancelTransform();
     return;
@@ -747,6 +757,11 @@ function save(){
 }
 function confirmed(){return !dirty||confirm('Discard unsaved changes?')}
 function quickSpawn(){
+  const target=aimedSpawn();
+  if(target||!model?.demo)return target;
+  return {start:marker('Player'),fallback:true};
+}
+function aimedSpawn(){
   const forward=camera.getWorldDirection(vec());
   if(forward.y>=0)return null;
   const hit=new T.Raycaster(camera.position,forward).intersectObject(display,false)[0];
@@ -761,14 +776,17 @@ function quickSpawn(){
   return validMarker(model,'Player',start)?{start,screen,back:placement.back}:null;
 }
 function previewStart(){
-  const show=$('quick').matches(':hover,:focus-visible')&&!$('quick').disabled;
+  const button=$(model?.demo?'cityQuick':'quick');
+  const show=button.matches(':hover,:focus-visible')&&!button.disabled&&!riding&&!car;
   $('target').hidden=!show;
   const placement=show&&quickSpawn();
-  const {start,screen,back}=placement||{};
+  const {start,screen,back,fallback}=placement||{};
+  if(fallback)$('target').hidden=true;
   $('target').classList.toggle('invalid',!start);
   $('target').style.left=screen?(50+50*screen.x)+'%':'50%';
   $('target').style.top=screen?(50-50*screen.y)+'%':'50%';
-  $('quickHint').textContent=!show?'Start near view center':!start?'Aim at open ground':
+  if(model?.demo&&(sending||state.watching||state.active))return;
+  $(model?.demo?'cityStatus':'quickHint').textContent=!show?'Start near view center':fallback?'Using Player start':!start?'Aim at open ground':
     back?'Moved '+back.toFixed(1)+' back for clearance':
     'X '+start[0].toFixed(1)+'  Z '+start[2].toFixed(1)+'  ·  '+Math.round(start[3])+'°';
 }
@@ -779,7 +797,17 @@ function updateGame(){
   const edited=altered.size||Object.keys(project.changes||{}).length;
   const blocked=busy||sending||state.watching||!!model?.demo;
   $('quick').disabled=blocked||!model||!!state.active;
+  const active=!!state.active;
+  $('cityQuick').hidden=$('installCity').hidden=active;
+  $('cityWatch').hidden=$('cityRestore').hidden=!active;
+  $('cityWatch').disabled=$('cityRestore').disabled=busy||sending||state.watching;
+  $('cityQuick').disabled=$('installCity').disabled=busy||sending||state.watching||active;
+  $('drive').disabled=$('practice').disabled=$('ride').disabled=busy||sending||state.watching;
   previewStart();
+  if(model?.demo){
+    if(sending)$('cityStatus').textContent='Working…';
+    else if(state.test||active)$('cityStatus').textContent=state.test||'Installed · '+model.demo;
+  }
   $('apply').disabled=blocked||!model||!!state.active||!edited||dirty;
   $('restore').disabled=blocked||!state.active;
   $('test').disabled=blocked||!model||dirty||(!state.active&&!!edited)||
@@ -802,23 +830,33 @@ async function syncState(){
   if(state.watching)poll=setTimeout(()=>syncState().catch(report),900);
 }
 async function command(name){
-  if(sending||busy||state.watching||model?.demo)return;
-  finish();keys.clear();
-  const spawn=name==='quick'?quickSpawn()?.start:undefined;
-  if(name==='quick'&&!spawn){notice('Aim the center of the view at open ground with room for the car and a clear path ahead.');return}
+  if(sending||busy||state.watching)return;
+  const city=!!model?.demo;
+  if(city&&!['install-city','quick-city','restore','watch'].includes(name))return;
+  stopRide();finish();keys.clear();
+  const quick=name==='quick'||name==='quick-city';
+  const spawn=quick?quickSpawn()?.start:undefined;
+  if(quick&&!spawn){notice('Aim the center of the view at open ground with room for the car and a clear path ahead.');return}
+  if(name==='quick-city'){
+    try{driver(model,xyz,spawn)}catch(error){notice(error.message,5000);return}
+  }
+  if(name==='install-city'&&!confirm('Export '+model.demo+' to Urban 2? This experimental export changes the installed slot until you choose Restore Urban 2. Quit RC Cars and back up the original first.'))return;
   if(name==='apply'&&!confirm('Apply this project to '+model.track+'? Quit RC Cars first. This modifies the installed track until you restore it.'))return;
   if(name==='restore'&&!confirm('Restore the original '+state.active+'? Quit RC Cars first.'))return;
   const activeKey=[...$('track').options].find(o=>o.value.toLowerCase()+'.sb'===state.active?.toLowerCase())?.value;
-  const reload=name==='restore'&&model?.source!==state.before;
+  const reload=!city&&name==='restore'&&model?.source!==state.before;
   sending=true;updateStatus();
   try{
-    const res=await fetch(name,{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({key:current,active:state.active,spawn,project:name==='apply'||name==='quick'?snapshot():undefined})});
+    const data={key:city?'Urban_2':current,active:state.active,spawn};
+    if(city&&(quick||name==='install-city'))data.city=exportCity(model,xyz,project.changes);
+    if(!city&&(quick||name==='apply'))data.project=snapshot();
+    const res=await fetch(name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
     const response=await res.json();
     if(!res.ok)throw Error(response.error);
     state=response;
     if(name==='restore'&&reload&&activeKey)await load(activeKey);
-    if(name==='watch'||name==='quick')await syncState();
+    if(name==='watch'||quick)await syncState();
+    else if(name==='install-city')notice(model.demo+' installed. Play Urban 2, then quit to restore.',6000);
     else notice(name==='apply'?'Track applied. Quit the game before restoring.':'Original track restored.');
   }catch(err){
     await syncState().catch(()=>{});
@@ -826,6 +864,9 @@ async function command(name){
   }finally{sending=false;updateStatus()}
 }
 for(const name of ['quick','apply','restore','test'])$(name).onclick=()=>command(name==='test'?'watch':name);
+for(const [id,name] of Object.entries({cityQuick:'quick-city',installCity:'install-city',cityWatch:'watch',cityRestore:'restore'}))
+  $(id).onclick=()=>command(name);
+for(const event of ['pointerenter','pointerleave','focus','blur'])$('cityQuick').addEventListener(event,previewStart);
 $('open').onclick=()=>$('file').click();
 $('file').onchange=async e=>{
   const file=e.target.files[0];e.target.value='';
@@ -851,28 +892,65 @@ $('radius').oninput=$('power').oninput=sliders;
 $('solid').onchange=()=>hot=true;
 for(const btn of document.querySelectorAll('[data-tool]'))btn.onclick=()=>selectTool(btn.dataset.tool);
 let last=0,mapTime=0,painted=false,course,riding=false,distance=0;
+let car=null,probe=null,floorY=0,crowd=null,practice=false;
+function poseShoppers(){
+  for(const geo of [geometry,surfaces?.mesh.geometry]){
+    if(!geo)continue;
+    geo.attributes.position.array=crowd?crowd.pose:xyz;
+    geo.attributes.position.needsUpdate=true;
+  }
+  renderer.shadowMap.needsUpdate=true;
+}
 function stopRide(){
-  if(!riding)return;
-  riding=false;hot=true;
+  if(!riding&&!car)return;
+  if(crowd){crowd=null;poseShoppers()}
+  riding=false;car=null;probe=null;keys.clear();hot=true;
+  $('drive').textContent='Drive in editor';
+  $('driveHint').textContent='Drive with WASD · Esc to exit';
   $('ride').textContent='Preview lap';$('rideProgress').hidden=true;
   route.visible=$('route').checked;
 }
+$('drive').onclick=()=>car?stopRide():startDrive(false);
+$('practice').onclick=()=>startDrive(true);
+function startDrive(stunt){
+  if(!model?.demo||busy)return;
+  stopRide();finish();keys.clear();hierarchy.clear();selectTool('scene');
+  const actors=model.shoppers.length?shoppers(model,xyz):null;
+  practice=stunt;
+  try{car=driver(model,xyz,practice?model.practice.start:marker('Player'),actors);crowd=actors}
+  catch(error){notice(error.message);return}
+  canvas.focus();route.visible=false;
+  $('drive').textContent='Stop driving';
+  $('driveHint').textContent='WASD · R reset · Esc exit';
+};
 $('ride').onclick=()=>{
   if(riding){stopRide();return}
   if(!model?.demo||busy||course.getLength()<1)return;
-  finish();keys.clear();hierarchy.clear();selectTool('scene');
+  stopRide();finish();keys.clear();hierarchy.clear();selectTool('scene');
+  probe=suspension(cityCollision(model,xyz));floorY=marker(model.route[0])[1]-.08;
   riding=true;distance=0;route.visible=false;
   $('ride').textContent='Stop preview';$('rideProgress').hidden=false;
 };
 canvas.addEventListener('pointerdown',stopRide,true);
 canvas.addEventListener('wheel',stopRide,true);
-window.addEventListener('keydown',stopRide,true);
+window.addEventListener('keydown',()=>{if(riding)stopRide()},true);
 document.querySelector('aside').addEventListener('pointerdown',stopRide,true);
+document.querySelector('header').addEventListener('pointerdown',stopRide,true);
 function ride(dt){
   const length=course.getLength();
-  distance+=dt*5.5;
+  let step=dt*5.5;
+  while(step>0){
+    const advance=Math.min(.055,step);
+    const next=course.getPointAt(Math.min(1,(distance+advance)/length));
+    const contact=probe(next.x,floorY,next.z,advance/5.5);
+    if(contact.hit){
+      stopRide();notice('Route blocked · '+contact.hit,5000);return;
+    }
+    floorY=contact.floor;
+    distance+=advance;step-=advance;
+  }
   const t=Math.min(1,distance/length);
-  camera.position.copy(course.getPointAt(t));camera.position.y+=.36;
+  camera.position.copy(course.getPointAt(t));camera.position.y=floorY+.59;
   const aim=course.getPointAt((t+2.7/length)%1);
   aim.y+=.5;
   camera.lookAt(aim);
@@ -884,10 +962,17 @@ function frame(time){
   const dt=clamp((time-last)/1000,0,.06);last=time;
   if(!model||busy)return;
   if(riding)ride(dt);
-  else if(!hot && !keys.size && !drag && time-mapTime<66)return;
+  else if(!car&&!hot && !keys.size && !drag && time-mapTime<66)return;
   const speed=dt*((keys.has('ShiftLeft')||keys.has('ShiftRight'))?30:8);
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
-  if(keys.size){
+  if(car){
+    const hit=car.advance(dt,axis('KeyW','KeyS')||axis('ArrowUp','ArrowDown'),
+      axis('KeyD','KeyA')||axis('ArrowRight','ArrowLeft'));
+    if(crowd)poseShoppers();
+    car.view(camera);
+    const info=hit?'Blocked · '+hit:'WASD · R reset · Esc exit';
+    if($('driveHint').textContent!==info)$('driveHint').textContent=info;
+  }else if(keys.size){
     camera.translateX(axis('KeyD','KeyA')*speed);
     camera.translateZ(axis('KeyS','KeyW')*speed);
     camera.position.y+=axis('KeyE','KeyQ')*speed;hot=true;
@@ -906,7 +991,8 @@ function frame(time){
   }
 }
 async function init(){
-  const {maps,initial}=await get('catalog');
+  const {maps,initial,materials}=await get('catalog');
+  materialNames=materials;
   for(const name of maps)$('track').add(new Option(name.replace('_',' '),name));
   const demos=document.createElement('optgroup');demos.label='Amsterdam · Examples';
   for(const [key,title] of Object.entries(examples)){

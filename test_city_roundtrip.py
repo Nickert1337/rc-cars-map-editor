@@ -1,0 +1,77 @@
+"""Exercise the City export buttons using a private copy of Urban 2."""
+from pathlib import Path
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+from playwright.sync_api import sync_playwright
+
+from circuits import Track, catalog
+from fly import Session, server
+from terrain import Grid, World, faces
+
+
+class CityRoundTrip(unittest.TestCase):
+    def assert_masks(self, data):
+        world = World(data)
+        grid = Grid(world)
+        count = 0
+        for mid, (name, fields, _, pts) in enumerate(world.parts):
+            if name == "NOSHDW_LM0_NC" or 0x0617 not in fields:
+                continue
+            tri = [idx for idx, _, _ in faces(data, fields)]
+            if not tri:
+                continue
+            centers = pts[np.asarray(tri)].mean(axis=1)
+            cells = np.floor((centers-grid.lo)*grid.scale).astype(int)
+            keys = np.ravel_multi_index(cells.T, grid.dims)*len(world.parts)+mid
+            rows = np.searchsorted(grid.keys, keys)
+            np.testing.assert_array_equal(grid.keys[rows], keys)
+            byte, bit = np.divmod(np.arange(len(tri)), 8)
+            mask = grid.mask[grid.starts[rows]+byte]
+            self.assertTrue(((mask >> bit) & 1).all(), mid)
+            count += len(tri)
+        self.assertGreater(count, 10000)
+        return count
+
+    def test_examples(self):
+        original = catalog()["Urban_2"].read_bytes()
+        with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
+            path = Path(folder)/"urban_2.sb"
+            path.write_bytes(original)
+            session = Session({"Urban_2": path}, path.with_suffix(".json"))
+            initial = dict(track="City_1.sb", source="City_1-layout-3", version=2)
+            with server(initial, session=session) as httpd, patch("fly.GAME", path.parent):
+                thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    browser = pw.chromium.launch(headless=True, args=["--enable-gpu", "--enable-unsafe-swiftshader"])
+                    page = browser.new_page()
+                    page.set_default_timeout(60000)
+                    page.route("**/*", lambda r: r.continue_() if r.request.method == "GET" or
+                               r.request.url in (httpd.url+"install-city", httpd.url+"restore") else r.abort())
+                    page.on("dialog", lambda d: d.accept())
+                    page.goto(httpd.url)
+                    for key in ("City_1", "City_2", "City_3"):
+                        if key != "City_1":
+                            page.select_option("#track", key)
+                        page.wait_for_function("""key => document.querySelector('#track').value === key &&
+                            document.querySelector('#textureStatus').textContent.includes('textures loaded')""", arg=key)
+                        route = page.evaluate("async key => (await import('./city.js')).makeCity(key).route", key)
+                        with page.expect_response("**/install-city") as result:
+                            page.click("#installCity")
+                        self.assertTrue(result.value.ok, result.value.status)
+                        self.assertEqual(session.status()["city"], key+".sb")
+                        self.assertEqual(Track(path, False).route, route)
+                        count = self.assert_masks(path.read_bytes())
+                        with page.expect_response("**/restore") as restored:
+                            page.click("#cityRestore")
+                        self.assertTrue(restored.value.ok, restored.value.status)
+                        self.assertFalse(session.journal.exists())
+                        self.assertTrue(path.read_bytes() == original)
+                        print(key, count, "triangle masks checked, slot restored", flush=True)
+                finally:
+                    httpd.shutdown()
+                    thread.join()

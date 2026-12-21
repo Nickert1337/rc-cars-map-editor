@@ -43,9 +43,17 @@ Each selected group expands to its descendant geometry. The editor combines thes
 
 ## Preview and projects
 
-The three City examples are generated in the browser. Each object owns a contiguous range in the editable position buffer, and the renderer groups triangle indices by material. Editing a vertex therefore updates the textured view, picking and wireframe together. The example's project key uses the same naming convention as an installed scene. For example, `City_1.sb` identifies the Canal Loop generator and has no corresponding file on disk. The server only accepts game commands for its installed scene catalog.
+The three City examples are generated in the browser. Each object owns a contiguous range in the editable position buffer, and the renderer groups triangle indices by material. Editing a vertex therefore updates the textured view, picking and wireframe together. The example's project key uses the same naming convention as an installed scene. For example, `City_1.sb` identifies the Canal Loop generator and has no corresponding file on disk. The editor retains separate generators for older projects. Increment the layout version whenever changes affect geometry, vertex order, marker names or tree IDs. Keep generation deterministic.
 
-The City project source is a layout version. Increment it whenever a change affects the baseline geometry, vertex order, marker names or tree IDs. Keep generation deterministic so saved vertex indices continue to refer to the correct meshes. The example preview interpolates the route with a closed Catmull–Rom curve. Browser checks sample 500 positions per course against solid triangles using a small box at camera height.
+Layout 3 adds a jump, two market counters, a bike shop and shoppers. The lap camera follows a closed Catmull-Rom curve. The browser samples 1,600 points per route and checks the driving surface, bridge heights and obstacle clearance. The driving preview indexes solid triangles in two-unit cells, casts downward for the floor and tests the chassis against nearby faces. Short steps prevent tunneling through fences. Ramp velocity carries the car over open water. Walking shoppers use separate pose buffers and moving bounds. Editing and export read the original pose plus project edits.
+
+## City export
+
+[city_export.py](../city_export.py) validates buffers, per-object vertex and face ranges, material references and ordered markers. It builds an Urban 2 scene using the installed slot header and local texture references. It splits meshes into batches of at most 384 triangles, stores normals, base UVs and lighting UVs, and separates alpha foliage. Each mesh keeps its collision flags. The exporter creates conservative per-cell face masks and a visibility table, then reads the scene and collision grid back before installation.
+
+The single active variant journal records the original file, City key and before/after digests. Restore checks the installed digest before replacing the slot. The browser integration test uses a private slot copy, checks the route and verifies the mask bit at each triangle centroid except the sky. It compares all restored bytes with the original. No game process is started.
+
+## Materials and project data
 
 `GLTX` nodes describe embedded or named textures. A separate 32-bit helper uses the installed game library for named images. The editor transfers pixels to the browser in memory. Each face can reference separate UVs for the base layer, baked lighting, mask and second base layer. Render vertices split at UV seams and retain their original position indices so the brush and undo history can update every occurrence.
 
