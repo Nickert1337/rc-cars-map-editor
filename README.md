@@ -1,0 +1,77 @@
+# RC Cars Map Editor
+
+Fly through the ten original **RC Cars** tracks, sculpt the road, move checkpoints and place world objects in one 3D editor for Windows.
+
+**Bring your own game.** You need a purchased, installed copy of RC Cars. This project targets the Steam edition. The editor reads the scenes, textures and baked lighting from your installation. The repository includes editor code and interface screenshots. It contains no game binaries, scene files or standalone textures.
+
+![Beach 1 in the 3D editor with game textures, baked lighting and terrain brushes](docs/screenshots/terrain.png)
+
+## Install
+
+1. Install RC Cars through Steam and run it once. Quit the game.
+2. Install 64-bit Python 3.11 or newer with Tk and the Windows Python launcher, plus Node.js with npm. Use Chrome or Edge with WebGL 2.
+3. For game textures, also install **32-bit Python 3.10** alongside your main Python. The game library is 32-bit. Only the texture helper uses this interpreter. Without it, you can edit the scene using fallback colors.
+4. Run these commands in PowerShell.
+
+```powershell
+git clone https://github.com/Nickert1337/rc-cars-map-editor.git
+Set-Location rc-cars-map-editor
+python -m pip install -r requirements.txt
+npm.cmd ci
+py -3.10-32 -c "import struct; print(struct.calcsize('P') * 8)"
+python fly.py
+```
+
+The check should print `32`. If you skip textures, omit the `py -3.10-32` check. For later sessions, double-click [Editor 3D.cmd](./Editor%203D.cmd). The editor opens a browser window and serves the scene locally on the loopback interface. Closing the window lets the server expire after ten idle minutes.
+
+The default location is `C:\Program Files (x86)\Steam\steamapps\common\RCCars`. If your Steam library is elsewhere, set `RCCARS_DIR` to the directory containing `RCCars.exe` and launch from the same shell.
+
+```powershell
+$env:RCCARS_DIR = 'D:\SteamLibrary\steamapps\common\RCCars'
+python fly.py
+```
+
+## Make a track variant
+
+1. Select **Beach 1**. Right-drag to look around. Fly with **WASD**, descend with **Q**, ascend with **E** and hold **Shift** to move faster. Press **F** to approach the surface under the pointer. Click the minimap to jump to a location.
+2. On **Terrain**, enable **Wireframe**. Choose **Raise** and briefly hold the left mouse button over the road. **Lower**, **Level**, **Move** and **Reset** change existing vertices. Increase the brush radius if the nearest vertices are outside the brush.
+3. On **Objects**, select a pin or use the lists. Choose **Go to** for a close view. Drag a pin to move it horizontally at its current height. **Shift-click** a surface to place the selection at the hit point, including its height. Edit X, Y, Z and yaw in degrees, then choose **Apply values**. **Reset** restores the selected marker.
+4. Use **Ctrl+Z** and **Ctrl+Y** to undo and redo terrain and marker changes together. **Save as…** downloads a JSON project. **Open project** reloads it against the same source track. Saving leaves the installed track untouched.
+
+![Editing checkpoint cp_1 on Beach 1 with coordinate and yaw controls](docs/screenshots/checkpoints.png)
+
+**Top view** gives you a map overview inside the same editor. Filter the list to isolate checkpoints (gold), waypoints (teal), the player start (orange) or world objects (purple). Pins remain visible through nearby scenery. Use the list to pick overlapping pins.
+
+![Urban 1 from above with the world object filter and Banka1 selected](docs/screenshots/objects.png)
+
+## Play and restore
+
+**Back up your original track before experimenting.** Applying a project changes an existing track on disk. The editor needs write access to the game directory for this step.
+
+1. Save your project, quit RC Cars and choose **Apply to game**. Confirm the track name.
+2. Start a normal race on that track, or follow the [Steam playtest setup](e2e/README.md) and choose **Test via Steam**. Click **Play** yourself when prompted. The editor waits in the background.
+3. Quit RC Cars through its menu and choose **Restore original**. Restore before editing another variant, updating the game or verifying files through Steam.
+
+Keep `active-variant.json` in the editor directory until restoration succeeds. It contains the recovery data for the one active variant. Closing the editor leaves that variant installed. Reopen the same editor folder to restore it. If the scene has changed externally, keep your backup and recovery file and investigate before applying anything else.
+
+## Scope and limits
+
+- The editor reshapes existing meshes and moves existing markers. It cannot create new triangles, spawn new object types or add an eleventh track slot.
+- **Game textures** and **Baked lighting** are independent view controls when textures are available. The preview uses a procedural sky, static water and simplified transparency. Movable instances appear as pins. The game renders their actual models.
+- The dotted route and gate outlines are guides. Changing a checkpoint does not move separately modeled decorations or rebuild AI paths, shortcut zones or lighting.
+- Terrain editing is experimental. Applying changes updates triangle normals, bounds and the collision index. Large deformations can still cause gaps, overlaps and incorrect collisions. Each vertex can move up to 12 game units. **Selected mesh only** can open seams. **Collidable meshes only** filters whole meshes and cannot guarantee that a particular face is drivable.
+
+See [scene format notes](docs/scene-format.md) for the track structure and [testing instructions](e2e/README.md) for race checks.
+
+## Development
+
+Use English for documentation, interface text and commit messages. Run the tests and refresh the screenshots after changes. The screenshot script uses a headless browser, blocks write requests and leaves the game closed.
+
+```powershell
+python -m pip install -r requirements-dev.txt
+python -m playwright install chromium
+python -m unittest discover -v
+npm.cmd run screenshots
+```
+
+The full suite needs the local game and the 32-bit texture helper. Review the three images in `docs/screenshots` and commit updated images with the change. Keep local projects, recovery files, Steam configuration, game data and run reports out of Git.

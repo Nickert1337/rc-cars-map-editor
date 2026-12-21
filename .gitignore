@@ -1,0 +1,27 @@
+# Local installation, backups and saved projects
+origineel/
+*.crs
+*.gm
+*.sb
+*.pack
+*.csi
+*.dll
+*.exe
+*.log
+*.json
+!package.json
+!package-lock.json
+*.png
+!docs/screenshots/*.png
+Circuiteditor*.cmd
+LEESMIJ.md
+
+# Dependencies and generated files
+node_modules/
+__pycache__/
+.venv/
+.env
+*.py[cod]
+.vscode/
+.idea/
+/Start-RCCars.cmd

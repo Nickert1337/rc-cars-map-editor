@@ -1,0 +1,186 @@
+"""Local editor server. Only explicit same-origin commands can change a track."""
+import json
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import sys
+import time
+import threading
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from circuits import GAME, JOURNAL, ROOT, Track, activate, catalog, check, ensure_idle, restore
+from terrain import World, digest
+from surfaces import surface_buffer
+
+
+def open_editor(url):
+    """Use a separate 3D window. Respect the system default for all other links."""
+    for browser in ("Google/Chrome/Application/chrome.exe", "Microsoft/Edge/Application/msedge.exe"):
+        for folder in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+            directory = os.environ.get(folder)
+            if not directory:
+                continue
+            exe = Path(directory)/browser
+            if exe.is_file():
+                try:
+                    subprocess.Popen([str(exe), "--app="+url],close_fds=True)
+                    return
+                except OSError:
+                    continue
+    webbrowser.open(url)
+
+
+class Session:
+    def __init__(self, maps, journal):
+        self.maps = maps
+        self.journal = journal
+        self.watcher = None
+        self.lock = threading.Lock()
+
+    def status(self):
+        active = before = None
+        if self.journal.exists():
+            journal = json.loads(self.journal.read_text(encoding="utf-8"))
+            active, before = journal["track"], journal["before"]
+        test = result = None
+        if self.watcher:
+            result = self.watcher.poll()
+            if result is None:
+                test = "Click Play in Steam" if (GAME/"debug.gm").exists() else "Waiting for race"
+            else:
+                test = "Race confirmed" if result == 0 else "Test failed. See e2e/runs."
+        return dict(active=active, before=before, test=test, watching=bool(self.watcher and result is None))
+
+    def command(self, name, request):
+        with self.lock:
+            state = self.status()
+            check(not state["watching"], "Wait for the Steam test to finish.")
+            if name == "restore":
+                check(state["active"] and state["active"] == request.get("active"),
+                      "The active track changed. Refresh the editor.")
+                restore(self.maps.values(), self.journal)
+            else:
+                key = request["key"]
+                check(key in self.maps, "Unknown track")
+                path = self.maps[key]
+                if name == "apply":
+                    track = Track(path, False)
+                    track.load(request["project"])
+                    activate(track, self.journal)
+                elif name == "watch":
+                    ensure_idle()
+                    check(state["active"] in (None, path.name), "Restore the other track first.")
+                    check(not (GAME/"debug.gm").exists(), "A debug.gm file already exists.")
+                    self.watcher = subprocess.Popen(
+                        [sys.executable, "-m", "e2e", "--watch", "--track", key, "--timeout", "120"],
+                        cwd=ROOT, creationflags=subprocess.CREATE_NO_WINDOW)
+                    return self.status()
+                else:
+                    raise ValueError("Unknown command")
+            self.watcher = None
+            return self.status()
+
+
+def server(initial=None, *, session=None):
+    session = session or Session(catalog(), JOURNAL)
+    maps = session.maps
+    prefix = "/" + secrets.token_urlsafe(20) + "/"
+    assets = {"": ROOT/"world.html", "world.js": ROOT/"world.js", "boot.js": ROOT/"boot.js",
+              "surfaces.js":ROOT/"surfaces.js"}
+    for lib in ("three.module.min.js","three.core.min.js"):
+        assets[lib] = ROOT/"node_modules"/"three"/"build"/lib
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self,*args):
+            pass
+
+        def do_POST(self):
+            if (self.headers.get("Host") != self.server.authority
+                    or self.headers.get("Origin") != "http://" + self.server.authority
+                    or self.headers.get("Content-Type") != "application/json"
+                    or not self.path.startswith(prefix)):
+                return self.send_error(403)
+            self.connection.settimeout(15)
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                check(0 < size <= 16*1024*1024, "Invalid project size")
+                request = json.loads(self.rfile.read(size))
+                result = session.command(self.path[len(prefix):], request)
+                self.respond(json.dumps(result).encode(), "application/json")
+            except Exception as error:
+                self.respond(json.dumps(dict(error=str(error))).encode(), "application/json", 400)
+
+        def do_GET(self):
+            if self.headers.get("Host")!=self.server.authority or not self.path.startswith(prefix):
+                return self.send_error(404)
+            self.server.last = time.monotonic()
+            name = self.path[len(prefix):]
+            if "--diagnose" in sys.argv and sys.stdout and len(name)<120:
+                print(name,flush=True)
+            mime = "application/json"
+            try:
+                if name in assets:
+                    body = assets[name].read_bytes()
+                    mime = "text/javascript" if name else "text/html"
+                elif name=="catalog":
+                    body=json.dumps(dict(maps=list(maps),initial=initial)).encode()
+                elif name=="status":
+                    with session.lock:
+                        body=json.dumps(session.status()).encode()
+                elif name.startswith("surfaces/") and name[9:] in maps:
+                    data=maps[name[9:]].read_bytes()
+                    if self.headers.get("If-Match") != digest(data):
+                        return self.send_error(412)
+                    mime="application/octet-stream"
+                    body=surface_buffer(data)
+                elif name in ("alive","ready","webgl-error","module-error","scene-error"):
+                    body=b"{}"
+                elif name.startswith("scene/") and name[6:] in maps:
+                    path=maps[name[6:]]
+                    track=Track(path,False)
+                    data=path.read_bytes()
+                    check(digest(data)==track.digest)
+                    body=json.dumps(World(data).export(track),separators=(",",":"),allow_nan=False).encode()
+                else:
+                    return self.send_error(404)
+            except Exception as exc:
+                return self.send_error(500,str(exc))
+            self.respond(body, mime)
+
+        def respond(self, body, mime, status=200):
+            self.send_response(status)
+            self.send_header("Content-Type",mime if mime=="application/octet-stream" else mime+"; charset=utf-8")
+            self.send_header("Content-Length",str(len(body)))
+            self.send_header("Cache-Control","no-store")
+            self.send_header("Referrer-Policy","no-referrer")
+            self.send_header("Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+            except ConnectionError:
+                pass
+
+    httpd=ThreadingHTTPServer(("127.0.0.1",0),Handler)
+    httpd.authority="127.0.0.1:"+str(httpd.server_port)
+    httpd.url="http://"+httpd.authority+prefix
+    httpd.last=time.monotonic()
+    return httpd
+
+
+if __name__=="__main__":
+    initial=json.loads(sys.stdin.buffer.readline()) if "--project" in sys.argv else None
+    try:
+        httpd = server(initial)
+        if not (ROOT/"node_modules/three/build/three.module.min.js").is_file():
+            raise RuntimeError("Three.js is missing. Run npm ci in the editor folder.")
+    except (OSError, ValueError, RuntimeError) as error:
+        from tkinter import messagebox
+        messagebox.showerror("RC Cars Map Editor", str(error))
+        raise SystemExit(1)
+    with httpd:
+        httpd.timeout=5
+        open_editor(httpd.url)
+        while time.monotonic()-httpd.last<600:
+            httpd.handle_request()

@@ -1,0 +1,34 @@
+# RC Cars scene format notes
+
+These observations describe the tested Steam build. They are intended to help maintain the editor.
+
+## Scene catalog
+
+The Scenes group in `RCCars.sb` contains ten `MODL` references under `RCCarsDB`. The scene header identifies **CREAT Studio Scene Project 6.0**. Each record starts with a little-endian 16-bit type and a 32-bit absolute end offset. A `0x9200` node begins with a reversed four-character type.
+
+| Scene | Triangles | Checkpoints | Waypoints | World objects |
+|---|---:|---:|---:|---:|
+| beach_1.sb | 52,358 | 4 | 15 | 15 |
+| beach_2.sb | 38,340 | 4 | 10 | 15 |
+| beach_3.sb | 43,917 | 5 | 14 | 17 |
+| beach_4.sb | 32,712 | 5 | 13 | 14 |
+| country_1.sb | 42,990 | 7 | 33 | 11 |
+| country_2.sb | 40,344 | 6 | 28 | 8 |
+| country_3.sb | 45,310 | 4 | 22 | 12 |
+| country_4.sb | 40,116 | 5 | 19 | 9 |
+| urban_1.sb | 34,291 | 5 | 14 | 15 |
+| urban_2.sb | 40,316 | 5 | 17 | 13 |
+
+Counts include scene triangles that the viewport can hide, such as sky geometry. Each scene also has one player start.
+
+## Markers and terrain
+
+The Checkpoints group contains `MARK` nodes. The editor orders `cp_1`, `cp_1_1` and related names numerically. The Player start and individual entries in Stones are `INST` nodes. Field `0x540B` holds nine floats after a count. The editor changes the first three floats and the eighth for position and yaw. It reflects the Z axis and reverses winding for display. Projects use the original game coordinates.
+
+`MESH` contains positions in `0x7411` and face records in `0x0617`. The separate `COLL` structure provides scene bounds and a collision grid. Terrain edits keep previous collision candidates and add candidates for new triangle bounds. The editor updates affected normals and bounds and adjusts absolute end offsets if the grid expands.
+
+## Preview and projects
+
+`GLTX` nodes describe embedded or named textures. A separate 32-bit helper uses the installed game library for named images. The editor transfers pixels to the browser in memory. Each face can reference separate UVs for the base layer, baked lighting, mask and second base layer. Render vertices split at UV seams and retain their original position indices so the brush and undo history can update every occurrence.
+
+Version 1 JSON stores marker changes, the scene filename and the SHA-256 digest of the source scene. Version 2 also supports a terrain dictionary keyed by original vertex index. The editor validates coordinates and checks the source digest before applying a variant. The recovery journal is separate from the shareable project.
