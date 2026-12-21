@@ -1,6 +1,7 @@
 import * as T from './three.module.min.js';
 import {fetchSurfaces} from './surfaces.js';
 import {createHierarchy} from './hierarchy.js';
+import {createHandles} from './handles.js';
 const $=id=>document.getElementById(id);
 const vec=(...a)=>new T.Vector3(...a);
 const clamp=T.MathUtils.clamp;
@@ -54,7 +55,10 @@ let surfaces, surfaceLoad;
 let current, project={}, busy=false, tool='fly', drag=null, inside=false, dirty=false, timer;
 let history=[],future=[], altered=new Set(), hot=false;
 const keys=new Set();
-const hierarchy=createHierarchy(scene,focusParts,commitSelection,notice);
+const hierarchy=createHierarchy(scene,focusParts,commitSelection,notice,action=>{
+  dirty=true;remember(action);
+});
+const handles=createHandles(camera,canvas,hierarchy);
 function notice(text,ms=3200){
   clearTimeout(timer);$('toast').hidden=false;$('toast').textContent=text;
   if(ms)timer=setTimeout(()=>$('toast').hidden=true,ms);
@@ -198,6 +202,7 @@ $('transform').onsubmit=e=>{
 $('objectMode').onclick=()=>selectTool('objects');
 $('terrainMode').onclick=()=>selectTool('fly');
 $('sceneMode').onclick=()=>selectTool('scene');
+$('pickMode').onchange=()=>{hierarchy.clear();canvas.focus()};
 function buildRoute(){
   releaseRoute();
   const pts=model.route.map(n=>point(marker(n)).add(vec(0,.27,0)));
@@ -303,7 +308,7 @@ function remake(){
   geometry.computeBoundingSphere();geometry.boundingSphere.radius+=15;
   shell.boundingSphere=geometry.boundingSphere;
   scene.add(display,wire,shapes,shapeLines);
-  hierarchy.load(model,geometry.attributes.position,original);
+  hierarchy.load(model,geometry.attributes.position,original,project.labels);
   selected='Player';$('category').value='';makePins();
   buildRoute();spawn();updateStatus();
   $('stats').textContent=model.parts.length.toLocaleString('en-US')+' meshes · '+(model.triangles.length/3).toLocaleString('en-US')+' triangles';
@@ -311,7 +316,8 @@ function remake(){
   loadSurfaces();
 }
 function updateStatus(){
-  $('dirty').textContent=(dirty?'●  ':'')+altered.size+' vertices · '+Object.keys(project.changes||{}).length+' markers';
+  const names=Object.keys(project.labels||{}).length;
+  $('dirty').textContent=(dirty?'●  ':'')+altered.size+' vertices · '+Object.keys(project.changes||{}).length+' markers'+(names?' · '+names+' named':'');
   $('undo').disabled=locked()||!history.length;$('redo').disabled=locked()||!future.length;
   updateGame();
 }
@@ -322,6 +328,10 @@ async function load(key,obj={}){
     const next=await get('scene/'+key);
     if(!next.tree||next.parts[0]?.length<9)throw Error('Restart Editor 3D.cmd to load the updated mesh data.');
     if(obj.track&&(obj.source!==next.source||obj.track!==next.track||![1,2].includes(obj.version)))throw Error('The base track has changed. Restore any active variant first.');
+    for(const [id,value] of Object.entries(obj.labels||{})){
+      if(!/^(0|[1-9]\d*)$/.test(id)||+id>=next.tree.length||typeof value!=='string'||value.length>80)
+        throw Error('Invalid scene name in this project.');
+    }
     for(const [k,v] of Object.entries(obj.changes||{})){
       if(!validMarker(next,k,v))throw Error('Invalid positions.');
     }
@@ -329,7 +339,7 @@ async function load(key,obj={}){
       if(!/^\d+$/.test(key)||+key>=next.xyz.length/3||!Array.isArray(v)||v.length!==3||!v.every(Number.isFinite)
          ||vec(...v).distanceTo(vec().fromArray(next.xyz,3*Number(key)))>12.001)throw Error('Invalid terrain edit.');
     }
-    model=next;current=key;project={...obj,changes:{...obj.changes}};dirty=false;history=[];future=[];
+    model=next;current=key;project={...obj,changes:{...obj.changes},labels:{...obj.labels}};dirty=false;history=[];future=[];
     remake();$('toast').hidden=true;
   }catch(e){notice('Could not load track. '+e.message,0);console.error(e);fetch('scene-error').catch(()=>{})}
   finally{busy=false;$('track').value=current||'';updateGame()}
@@ -388,6 +398,8 @@ function selectTool(name){
   const objects=tool==='objects',browsing=tool==='scene';
   $('objectMode').classList.toggle('on',objects);$('terrainMode').classList.toggle('on',!objects&&!browsing);
   $('sceneMode').classList.toggle('on',browsing);$('scenePanel').hidden=!browsing;
+  $('sceneBar').hidden=$('sceneKeys').hidden=!browsing;$('flyKeys').hidden=browsing;
+  document.querySelector('aside').scrollTop=0;
   document.querySelector('aside').classList.toggle('browsing',browsing);
   $('inspect').hidden=$('pins').hidden=!objects;$('sculpt').hidden=objects||browsing;
   hierarchy.setActive(browsing);
@@ -404,14 +416,15 @@ function cursor(e){
 }
 function describeMesh(part){
   const [name,,,,,count,shape,parent,id]=part;
-  return (shape?'Collision':'Mesh')+' #'+id+' · '+(parent?parent+' / ':'')+name+' · '+count+' triangles';
+  const group=project.labels[model.tree[id][1]]||parent;
+  return (shape?'Collision':'Mesh')+' #'+id+' · '+(group?group+' / ':'')+(project.labels[id]||name)+' · '+count+' triangles';
 }
 function listMeshes(){
   const search=$('meshSearch').value.toLowerCase().trim();
   const options=[];
   model.parts.forEach((part,index)=>{
     const text=describeMesh(part);
-    if(text.toLowerCase().includes(search))options.push(new Option(text,index));
+    if([text,part[0],part[7]].some(value=>value.toLowerCase().includes(search)))options.push(new Option(text,index));
   });
   $('meshList').replaceChildren(...options);
   $('meshList').selectedIndex=options.length?0:-1;
@@ -440,7 +453,7 @@ function focusParts(bounds,parts){
   const distance=Math.max(1.4,bounds.getSize(vec()).length()*1.08/Math.min(1,camera.aspect));
   camera.position.copy(center).addScaledVector(vec(1,.68,.44).normalize(),distance);
   camera.lookAt(center);hot=true;
-  canvas.focus();
+  if(document.activeElement!==$('sceneTree'))canvas.focus();
 }
 $('meshList').ondblclick=$('goMesh').onclick=goMesh;
 $('finder').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();goMesh()}};
@@ -550,6 +563,7 @@ function recordVertices(previous){
     updateStatus();
 }
 function finish(){
+  if(drag?.tree)handles.end();
   if(drag?.name){
     const after=marker(drag.name);
     if(drag.start.some((v,i)=>v!==after[i]))remember({name:drag.name,before:drag.start,after});
@@ -562,7 +576,9 @@ function replay(redo=false){
   finish();const action=(redo?future:history).pop();
   if(!action)return;
   (redo?history:future).push(action);
-  if(action.name)setMarker(action.name,redo?action.after:action.before);
+  if(action.rename!==undefined){
+    hierarchy.rename(action.rename,redo?action.after:action.before);dirty=true;updateStatus();
+  }else if(action.name)setMarker(action.name,redo?action.after:action.before);
   else{
     for(const [i,before,after] of action){xyz.set(redo?after:before,3*i);modified(i)}
     refresh();
@@ -572,6 +588,25 @@ function replay(redo=false){
 canvas.oncontextmenu=e=>e.preventDefault();
 canvas.onpointerenter=()=>inside=true;
 canvas.onpointerleave=()=>{inside=false;trackBrush(null);$('meshInfo').hidden=true};
+function startTransform(e,kind,point){
+  keys.clear();
+  drag=handles.begin(e,kind,point);
+  if(drag){drag.wasDirty=dirty;$('meshInfo').hidden=true}
+}
+function cancelTransform(){
+  if(drag.before){
+    for(const [i,v] of drag.before){xyz.set(v,3*i);modified(i)}
+    refresh();
+    dirty=drag.wasDirty;
+  }
+  drag=null;handles.end();updateStatus();hot=true;
+}
+$('frame').onpointerdown=e=>{
+  const grip=e.target.closest('[data-grip]');
+  if(!grip||drag||busy||locked()||e.button!==0)return;
+  e.preventDefault();canvas.focus();canvas.setPointerCapture(e.pointerId);
+  startTransform(e,grip.dataset.grip);
+};
 canvas.onpointerdown=e=>{
   if(!model||busy||drag||e.button===1)return;
   cursor(e);canvas.focus();canvas.setPointerCapture(e.pointerId);
@@ -582,12 +617,13 @@ canvas.onpointerdown=e=>{
     const hit=pick();
     if(e.shiftKey){
       if(locked()){notice('Restore the original track before editing.');return}
-      const before=hierarchy.beginMove();
-      if(!before){notice('Select a group or mesh first.');return}
-      if(!hit){notice('Start dragging over a surface.');return}
-      drag={tree:true,before,anchor:hit.point.clone(),plane:new T.Plane(vec(0,1,0),-hit.point.y)};
-    }else if(hit)hierarchy.select(model.parts[partIndex[hit.face.a]][8],e.ctrlKey||e.metaKey);
-    else hierarchy.clear();
+      if(!hierarchy.editable){notice('Select a group or mesh first.');return}
+      startTransform(e,'move',hit?.point);
+    }else if(hit){
+      const id=model.parts[partIndex[hit.face.a]][8],add=e.ctrlKey||e.metaKey;
+      if(add||!hierarchy.contains(id))hierarchy.select(hierarchy.pickNode(id,$('pickMode').value),add);
+      if(!add&&!locked())startTransform(e,'move',hit.point);
+    }else hierarchy.clear();
     return;
   }
   if(locked()){notice('Restore the original track before editing.');return}
@@ -605,8 +641,7 @@ canvas.onpointerdown=e=>{
 canvas.onpointermove=e=>{
   cursor(e);
   if(drag?.tree){
-    const target=dragPosition(e,drag.plane);
-    if(target)hierarchy.move(drag.before,target.sub(drag.anchor));
+    handles.move(e,drag);
   }else if(drag?.look){
     camera.rotation.y-=e.movementX*.004;
     camera.rotation.x=clamp(camera.rotation.x-e.movementY*.004,-1.569,1.569);
@@ -614,15 +649,25 @@ canvas.onpointermove=e=>{
   }
 };
 canvas.onlostpointercapture=finish;
+canvas.onpointercancel=()=>{if(drag?.tree)cancelTransform();else finish()};
 canvas.onpointerup=e=>{if(drag?.before&&tool==='push'){cursor(e);sculpt(.02)}finish()};
 canvas.onwheel=e=>{
   e.preventDefault();
-  if(tool!=='fly'&&e.ctrlKey){$('radius').value=+$('radius').value-Math.sign(e.deltaY)*.5;sliders()}
+  if(drag?.tree)return;
+  if(!['fly','scene','objects'].includes(tool)&&e.ctrlKey){$('radius').value=+$('radius').value-Math.sign(e.deltaY)*.5;sliders()}
   else camera.translateZ(Math.sign(e.deltaY)*(e.shiftKey?5:1.2));
   hot=true;
 };
 window.addEventListener('keydown',e=>{
-  if($('guide').open||$('finder').open||e.target.matches('input[type=number],input[type=search],select'))return;
+  if($('guide').open||$('finder').open||$('renameDialog').open)return;
+  if(drag?.tree){
+    if(e.code==='Escape')cancelTransform();
+    return;
+  }
+  if(tool==='scene'&&e.code==='F2'){
+    e.preventDefault();keys.clear();hierarchy.askRename();return;
+  }
+  if(e.target.matches('input[type=number],input[type=search],select'))return;
   if(e.ctrlKey||e.metaKey){
     if(['KeyZ','KeyY','KeyS'].includes(e.code)){
       e.preventDefault();
@@ -630,11 +675,16 @@ window.addEventListener('keydown',e=>{
     }
     return;
   }
-  if(e.code==='KeyF'&&inside){
+  if(e.code==='KeyF'&&tool==='scene'&&!hierarchy.bounds.isEmpty()){
+    hierarchy.goTo();return;
+  }else if(e.code==='KeyF'&&inside){
     const hit=pick();
     if(hit){camera.position.copy(hit.point).addScaledVector(camera.getWorldDirection(vec()),-6);hot=true}
   }
-  if(e.code==='Escape')selectTool('fly');
+  if(e.code==='Escape'){
+    if(tool==='scene')hierarchy.clear();else selectTool('fly');
+    return;
+  }
   keys.add(e.code);
 });
 window.onkeyup=e=>keys.delete(e.code);
@@ -647,7 +697,9 @@ function sliders(){
 function snapshot(){
   const terrain={};
   for(const i of altered)terrain[i]=[xyz[3*i],xyz[3*i+1],-xyz[3*i+2]];
-  return {version:2,track:model.track,source:model.source,changes:project.changes,terrain};
+  const result={version:2,track:model.track,source:model.source,changes:project.changes,terrain};
+  if(Object.keys(project.labels).length)result.labels=project.labels;
+  return result;
 }
 function save(){
   if(!model||busy||locked())return;
@@ -657,7 +709,7 @@ function save(){
   link.href=URL.createObjectURL(new Blob([JSON.stringify(output)],{type:'application/json'}));
   link.download=current+'-3D.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),10000);
   dirty=false;updateStatus();
-  notice('Project downloaded. Use Apply to game when ready to test.',5000);
+  notice(altered.size||Object.keys(project.changes).length?'Project downloaded. Use Apply to game when ready to test.':'Project downloaded. Display names stay in the project.',5000);
 }
 function confirmed(){return !dirty||confirm('Discard unsaved changes?')}
 function locked(){return !!(state.active||state.watching||sending)}
@@ -744,6 +796,7 @@ function frame(time){
   if(drag?.before&&!drag.tree)sculpt(dt);
   else if(hot){trackBrush(inside&&!drag?pick():null);hot=false}
   if(tool==='objects')positionPins();
+  handles.draw();
   if(time-mapTime>70){drawMap();mapTime=time}
   sky.position.copy(camera.position);
   renderer.render(scene,camera);
@@ -757,8 +810,9 @@ async function init(){
   for(const name of maps)$('track').add(new Option(name.replace('_',' '),name));
   await syncState();
   const key=maps.find(k=>k.toLowerCase()+'.sb'===(state.active||initial?.track)?.toLowerCase())||maps[0];
-  sliders();selectTool('fly');
+  sliders();
   await load(key,state.active?{}:initial||{});
+  selectTool(model?'scene':'fly');
   requestAnimationFrame(frame);
 }
 init().catch(report);

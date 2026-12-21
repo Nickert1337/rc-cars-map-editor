@@ -4,7 +4,7 @@ Fly through the ten original **RC Cars** tracks, sculpt the road, move checkpoin
 
 **Bring your own game.** You need a purchased, installed copy of RC Cars. This project targets the Steam edition. The editor reads the scenes, textures and baked lighting from your installation. The repository includes editor code and interface screenshots. It contains no game binaries, scene files or standalone textures.
 
-![Beach 1 in the 3D editor with game textures, baked lighting and terrain brushes](docs/screenshots/terrain.png)
+![The Scene workspace with the Country 1 wagon selected and transform handles visible](docs/screenshots/scene-tree.png)
 
 ## Install
 
@@ -33,10 +33,12 @@ python fly.py
 
 ## Make a track variant
 
-1. Select **Beach 1**. Right-drag to look around. Fly with **WASD**, descend with **Q**, ascend with **E** and hold **Shift** to move faster. Press **F** to approach the surface under the pointer. Click the minimap to jump to a location.
+1. Select **Beach 1**. The editor opens in **Scene**, the main workspace for static scenery. Right-drag to look around. Fly with **WASD**, descend with **Q**, ascend with **E** and hold **Shift** to move faster. Press **F** to center the selection or approach the surface under the pointer. Click the minimap to jump to a location.
 2. On **Terrain**, enable **Wireframe**. Choose **Raise** and briefly hold the left mouse button over the road. **Lower**, **Level**, **Move** and **Reset** change existing vertices. Increase the brush radius if the nearest vertices are outside the brush.
-3. On **Objects**, select a pin or use the lists. Choose **Go to** for a close view. Drag a pin to move it horizontally at its current height. **Shift-click** a surface to place the selection at the hit point, including its height. Edit X, Y, Z and yaw in degrees, then choose **Apply values**. **Reset** restores the selected marker.
+3. On **Dynamic**, select a pin or use the lists. Choose **Go to** for a close view. Drag a pin to move it horizontally at its current height. **Shift-click** a surface to place the selection at the hit point, including its height. Edit X, Y, Z and yaw in degrees, then choose **Apply values**. **Reset** restores the selected marker.
 4. Use **Ctrl+Z** and **Ctrl+Y** to undo and redo terrain, mesh and marker changes together. **Save as…** downloads a JSON project. **Open project** reloads it against the same source track. Saving leaves the installed track untouched.
+
+![Beach 1 with terrain brushes and game lighting](docs/screenshots/terrain.png)
 
 ![Editing checkpoint cp_1 on Beach 1 with coordinate and yaw controls](docs/screenshots/checkpoints.png)
 
@@ -46,7 +48,7 @@ python fly.py
 
 ## Inspect scenery and collision shapes
 
-Hover over scenery to see the mesh name, parent group, ID and triangle count. Use **Find mesh** to search these details and fly to a part. Static scenery can consist of multiple meshes. These are separate from movable markers in **Objects**.
+Hover over scenery to see the mesh name, parent group, ID and triangle count. Use **Find mesh** to search these details and fly to a part. Static scenery can consist of multiple meshes. **Dynamic** contains movable instances, the player start and race markers.
 
 On **Country 1**, search for `group107` and choose **Go to mesh**. The wooden wagon has a detailed visible mesh and a simpler collision shape. The two hay bales belong to another group. The cyan overlay starts at 20% opacity. Use **Shape opacity** to adjust it or turn off **Collision shapes** to hide these surfaces and exclude them from brush edits. **Collision meshes only** filters out decorative meshes. Normal textured surfaces such as roads can also be solid.
 
@@ -54,13 +56,25 @@ On **Country 1**, search for `group107` and choose **Go to mesh**. The wooden wa
 
 ## Edit groups and meshes
 
-Open **Scene** to browse the track hierarchy. Expand a group with its arrow, scroll through the list or search for a name or ID such as `#1185`. Solid diamonds indicate meshes and cyan outlines indicate separate collision shapes. Click a row to highlight its geometry in gold. Double-click to fly there. You can also click scenery in the viewport, then choose **Parent** to select the enclosing group.
+In **Scene**, expand groups with their arrows or search for a name or ID such as `#1185`. Solid diamonds indicate meshes and cyan outlines indicate separate collision shapes. One click on a row highlights and centers the selection. Clicking an arrow only expands or collapses the branch.
 
-![The Country 1 wagon group selected in the scene tree and highlighted in the viewport](docs/screenshots/scene-tree.png)
+In the viewport, **Pick → Auto** selects a mesh together with its paired collision shape when the parent contains exactly that pair. Use **Mesh** for a single part or **Group** for the enclosing group. The footer lists the main shortcuts.
+
+| Control | Action |
+|---|---|
+| Left-drag an object or the center handle | Move horizontally |
+| Drag a corner | Scale uniformly around the selection center |
+| Drag the round arrow above the selection | Rotate around Y. Hold Shift to snap to 15° |
+| Drag the blue side handle | Change height |
+| Shift-drag | Move the current selection even with the pointer away from it |
+| Esc | Cancel the current drag or clear the selection |
+| F2 or Rename | Set a project display name for one group or mesh |
+| F | Center the selection |
+
+Names are saved in the project JSON. Search accepts original names, custom names and IDs. Leave the name blank to restore the original label. Renaming leaves the installed scene and the game's own object references unchanged.
 
 To move the wagon on Country 1, select **group107**. This includes the visible body and its collision shape. To take the hay bales along, search for `SENO95` and `SENO96` and **Ctrl-click** each one. The selection survives search changes. Use **Clear** to deselect everything.
 
-- **Shift-drag** over a surface in the viewport to move the selection horizontally.
 - To make precise adjustments, enter relative X, Y and Z offsets, a Y rotation in degrees or a uniform scale percentage. Choose **Apply transform**. Rotation and scale use the center of the combined bounding box. The fields then return to their defaults.
 - Selecting a group includes all its descendants, even hidden collision shapes. A mesh selected twice through different groups moves only once. Selecting an individual mesh leaves its siblings in place.
 - **Reset** restores all selected vertices to their original positions, including any previous brush edits. Use **Ctrl+Z** to reverse just the last change. A transform that exceeds the 12-unit displacement limit for even one vertex is rejected as a whole.

@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id);
 const tree=$('sceneTree'), search=$('sceneSearch');
 const number=n=>n.toLocaleString('en-US');
 
-export function createHierarchy(scene,focus,commit,notice){
+export function createHierarchy(scene,focus,commit,notice,recordRename){
   const bounds=new T.Box3(), box=new T.Box3Helper(bounds,0xffcb58);
   box.material.depthTest=false;
   box.material.transparent=true;
@@ -19,12 +19,12 @@ export function createHierarchy(scene,focus,commit,notice){
   box.visible=highlight.visible=false;
   scene.add(box,highlight);
 
-  let nodes=[],roots=[],shown=[],parts=[],positions,original,model;
+  let nodes=[],roots=[],shown=[],parts=[],positions,original,model,labels;
   let active=false,locked=false,cursor=-1,filter=null;
   const selection=new Set(),expanded=new Set(),folded=new Set();
 
-  function load(data,attribute,source){
-    model=data;positions=attribute.array;original=source;
+  function load(data,attribute,source,names){
+    model=data;positions=attribute.array;original=source;labels=names;
     nodes=data.tree.map(([name,parent],id)=>({name,id,parent,children:[],meshes:[],depth:0}));
     roots=[];
     for(const node of nodes){
@@ -55,7 +55,7 @@ export function createHierarchy(scene,focus,commit,notice){
     if(term){
       filter=new Set();
       for(const node of nodes){
-        if(!node.name.toLowerCase().includes(term)&&!('#'+node.id).startsWith(term))continue;
+        if(!node.name.toLowerCase().includes(term)&&!label(node).toLowerCase().includes(term)&&!('#'+node.id).startsWith(term))continue;
         for(let n=node;n&&!filter.has(n.id);n=nodes[n.parent])filter.add(n.id);
         for(const part of node.meshes){
           for(let n=nodes[part[8]];n&&!filter.has(n.id);n=nodes[n.parent])filter.add(n.id);
@@ -66,6 +66,7 @@ export function createHierarchy(scene,focus,commit,notice){
     else{render();tree.scrollTop=0}
   }
   function isOpen(id){return filter?!folded.has(id):expanded.has(id)}
+  function label(node){return labels[node.id]||node.name||'(unnamed)'}
   function expand(id,open){
     if(filter){if(open)folded.delete(id);else folded.add(id)}
     else if(open)expanded.add(id);else expanded.delete(id);
@@ -86,7 +87,7 @@ export function createHierarchy(scene,focus,commit,notice){
       row.style.paddingLeft=(6+Math.min(n.depth,9)*13)+'px';
       if(group)row.setAttribute('aria-expanded',isOpen(id));
       row.title=(group?'Group':shape?'Collision shape':'Mesh')+' · '+n.name+' #'+id;
-      for(const [cls,text] of [['symbol',group?(isOpen(id)?'▾':'▸'):shape?'◇':'◆'],['label',n.name||'(unnamed)'],['id','#'+id]]){
+      for(const [cls,text] of [['symbol',group?(isOpen(id)?'▾':'▸'):shape?'◇':'◆'],['label',label(n)],['id','#'+id]]){
         const span=document.createElement('span');
         span.className=cls;span.textContent=text;row.append(span);
       }
@@ -126,8 +127,10 @@ export function createHierarchy(scene,focus,commit,notice){
     selection.clear();updateSelection();render();
   }
   function visibility(){
-    box.visible=highlight.visible=active&&parts.length>0;
+    highlight.visible=active&&parts.length>0;
+    box.visible=highlight.visible&&!$('showHandles').checked;
     $('meshTools').disabled=locked||!parts.length;
+    $('renameNode').disabled=locked||selection.size!==1;
   }
   function updateBounds(){
     bounds.makeEmpty();
@@ -135,6 +138,21 @@ export function createHierarchy(scene,focus,commit,notice){
     for(const [,first,count] of parts){
       for(let i=first;i<first+count;i++)bounds.expandByPoint(p.fromArray(positions,i*3));
     }
+  }
+  const projection=new T.Matrix4(),screenPoint=new T.Vector3(),extent=new T.Vector2();
+  function screenExtent(camera){
+    projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    const center=bounds.getCenter(new T.Vector3()).applyMatrix4(projection);
+    extent.set(0,0);
+    for(const [,first,count] of parts){
+      for(let i=first;i<first+count;i++){
+        screenPoint.fromArray(positions,i*3).applyMatrix4(projection);
+        if(Math.abs(screenPoint.z)>1)continue;
+        extent.x=Math.max(extent.x,Math.abs(screenPoint.x-center.x));
+        extent.y=Math.max(extent.y,Math.abs(screenPoint.y-center.y));
+      }
+    }
+    return extent;
   }
   function updateSelection(){
     // A group and one of its descendants can both be selected.
@@ -151,7 +169,8 @@ export function createHierarchy(scene,focus,commit,notice){
     highlight.geometry.setDrawRange(0,offset);
     const single=selection.size===1?nodes[[...selection][0]]:null;
     $('changeMesh').reset();
-    $('meshSummary').textContent=single?single.name+'  #'+single.id:selection.size?selection.size+' nodes selected':'Select a group or mesh';
+    $('meshSummary').textContent=single?label(single)+'  #'+single.id:selection.size?selection.size+' nodes selected':'Select a group or mesh';
+    $('meshSummary').title=single?.name||'';
     $('meshDetails').textContent=selection.size?
       number(parts.length)+(parts.length===1?' mesh':' meshes')+' · '+number(shapes)+' collision · '+number(offset/3)+' triangles':
       'Choose a row or click a surface in the world.';
@@ -163,6 +182,10 @@ export function createHierarchy(scene,focus,commit,notice){
   function goTo(){
     if(parts.length)focus(bounds,parts);
   }
+  function selectRow(id,add=false){
+    if(!nodes[id])return;
+    select(id,add);goTo();
+  }
   function handleClick(e){
     const row=e.target.closest('.node');
     if(!row)return;
@@ -170,22 +193,21 @@ export function createHierarchy(scene,focus,commit,notice){
     if(e.target.classList.contains('symbol')&&nodes[id].children.length){
       cursor=id;expand(id,!isOpen(id));render();
     }else{
-      select(id,e.ctrlKey||e.metaKey);
-      if(e.detail===2)goTo();
+      selectRow(id,e.ctrlKey||e.metaKey);
     }
   }
   tree.onclick=handleClick;
   tree.onkeydown=e=>{
     if(cursor<0)return;
     const n=nodes[cursor],i=shown.indexOf(cursor);
-    if(e.key==='ArrowDown'||e.key==='ArrowUp')select(shown[i+(e.key==='ArrowDown'?1:-1)]);
+    if(e.key==='ArrowDown'||e.key==='ArrowUp')selectRow(shown[i+(e.key==='ArrowDown'?1:-1)]);
     else if(e.key==='ArrowRight'&&n.children.length){
-      if(isOpen(cursor))select(shown[i+1]);else{expand(cursor,true);render()}
+      if(isOpen(cursor))selectRow(shown[i+1]);else{expand(cursor,true);render()}
     }else if(e.key==='ArrowLeft'){
       if(n.children.length&&isOpen(cursor)){expand(cursor,false);render()}
-      else select(n.parent);
+      else selectRow(n.parent);
     }else if(e.key==='Enter')goTo();
-    else if(e.key===' ')select(cursor,e.ctrlKey||e.metaKey);
+    else if(e.key===' ')selectRow(cursor,e.ctrlKey||e.metaKey);
     else return;
     e.preventDefault();e.stopPropagation();
   };
@@ -194,14 +216,46 @@ export function createHierarchy(scene,focus,commit,notice){
     if(e.key==='ArrowDown'||e.key==='Enter'){
       e.preventDefault();
       const term=search.value.trim().toLowerCase();
-      const match=shown.find(id=>nodes[id].name.toLowerCase()===term||'#'+id===term)
-        ??shown.find(id=>nodes[id].name.toLowerCase().includes(term));
-      if(match!==undefined){select(match);tree.focus();if(e.key==='Enter')goTo()}
+      const match=shown.find(id=>label(nodes[id]).toLowerCase()===term||nodes[id].name.toLowerCase()===term||'#'+id===term)
+        ??shown.find(id=>label(nodes[id]).toLowerCase().includes(term)||nodes[id].name.toLowerCase().includes(term));
+      if(match!==undefined){selectRow(match);tree.focus({preventScroll:true})}
     }
   };
   $('treeClear').onclick=clear;
-  $('treeParent').onclick=()=>select(nodes[[...selection][0]].parent);
+  $('treeParent').onclick=()=>selectRow(nodes[[...selection][0]].parent);
   $('treeFocus').onclick=goTo;
+  $('showHandles').onchange=visibility;
+  function rename(id,value){
+    if(value)labels[id]=value;else delete labels[id];
+    if(filter)filtering();else render();
+    updateSelection();
+    if(selection.has(id))reveal(id);
+  }
+  function askRename(){
+    if(locked||selection.size!==1)return;
+    const node=nodes[[...selection][0]];
+    $('renameText').value=label(node);
+    $('renameOriginal').textContent='Original name · '+node.name+'  #'+node.id+'. Leave blank to restore it.';
+    $('renameDialog').showModal();$('renameText').select();
+  }
+  $('renameNode').onclick=askRename;
+  $('cancelRename').onclick=()=>$('renameDialog').close();
+  $('renameForm').onsubmit=e=>{
+    e.preventDefault();
+    $('renameDialog').close();
+    if(locked||selection.size!==1)return;
+    const id=[...selection][0],value=$('renameText').value.trim();
+    const before=labels[id]||'',after=value===nodes[id].name?'':value;
+    if(before===after)return;
+    rename(id,after);recordRename({rename:id,before,after});
+  };
+  function pickNode(id,mode){
+    const parent=nodes[nodes[id].parent];
+    if(!parent||parent.parent<0||mode==='mesh')return id;
+    // Keep a simple render/collision pair together without selecting an entire street.
+    const paired=parent.meshes.length===2&&parent.meshes.filter(p=>p[6]).length===1;
+    return mode==='group'||paired?parent.id:id;
+  }
 
   function snapshot(){
     if(locked||!parts.length)return null;
@@ -211,9 +265,9 @@ export function createHierarchy(scene,focus,commit,notice){
     }
     return before;
   }
-  function apply(before,delta,angle=0,scale=1,reset=false){
+  function apply(before,delta,angle=0,scale=1,reset=false,pivot=bounds.getCenter(new T.Vector3())){
     if(!before||locked)return false;
-    const pivot=bounds.getCenter(new T.Vector3()),p=new T.Vector3(),axis=new T.Vector3(0,1,0);
+    const p=new T.Vector3(),axis=new T.Vector3(0,1,0);
     const values=new Float32Array(before.size*3);
     let offset=0;
     for(const [i,v] of before){
@@ -246,10 +300,12 @@ export function createHierarchy(scene,focus,commit,notice){
     if(apply(snapshot(),null,0,1,true))$('changeMesh').reset();
   };
   return {
-    load,select,clear,updateBounds,
+    load,select,clear,updateBounds,goTo,rename,askRename,pickNode,bounds,screenExtent,
+    contains:id=>parts.some(p=>p[8]===id),
+    get editable(){return active&&!locked&&parts.length>0},
     setActive(value){active=value;visibility()},
     setLocked(value){locked=value;visibility()},
     beginMove(){return snapshot()},
-    move(before,delta){return apply(before,delta)}
+    transform(before,pivot,delta,angle,scale){return apply(before,delta,angle,scale,false,pivot)}
   };
 }

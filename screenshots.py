@@ -12,20 +12,58 @@ OUT = ROOT / "docs" / "screenshots"
 def exercise_tree(page):
     page.click("#sceneMode")
     page.mouse.click(720, 460)
+    assert "group107" in page.inner_text("#meshSummary")
+    page.select_option("#pickMode", "mesh")
+    page.wait_for_selector("#frame", state="hidden")
+    page.mouse.click(720, 460)
     page.wait_for_function("() => /#118[67]/.test(document.querySelector('#meshSummary').textContent)")
     page.click("#treeParent")
     assert "group107" in page.inner_text("#meshSummary")
+    page.select_option("#pickMode", "auto")
     page.fill("#sceneSearch", "group107")
     assert page.locator("#sceneTree .node").count() == 4
+    page.click("#spawn")
     page.click("#mesh-node-1185 .symbol")
     assert page.locator("#sceneTree .node").count() == 2
     page.click("#mesh-node-1185 .symbol")
-    page.dblclick("#mesh-node-1185 .label")
+    page.click("#mesh-node-1185 .label")
+    page.wait_for_selector("#moveGrip")
+    grip=page.locator("#moveGrip").bounding_box()
+    assert abs(grip["x"]+grip["width"]/2-720)<2 and abs(grip["y"]+grip["height"]/2-461)<2
+    page.keyboard.press("F2")
+    page.fill("#renameText","Hay wagon")
+    page.press("#renameText","Enter")
+    assert "Hay wagon" in page.inner_text("#meshSummary")
+    page.click("#undo")
+    assert "group107" in page.inner_text("#meshSummary")
+    page.click("#redo")
+    page.fill("#sceneSearch", "Hay wagon")
+    assert page.locator("#sceneTree .node").count() == 4
     page.fill("#sceneSearch", "")
     assert page.locator("#sceneTree").evaluate("el => el.scrollTop > 0")
     page.mouse.move(10, 10)
     page.wait_for_timeout(450)
     page.screenshot(path=OUT / "scene-tree.png")
+
+    for selector, dx, dy in [("#moveGrip",40,6),("#liftGrip",0,-36),("#turnGrip",40,12),
+                             ('[aria-label="Scale bottom right"]',40,20)]:
+        handle=page.locator(selector)
+        handle.hover()
+        rect=handle.bounding_box()
+        page.mouse.down()
+        page.mouse.move(rect["x"]+rect["width"]/2+dx,rect["y"]+rect["height"]/2+dy,steps=3)
+        assert page.inner_text("#frameValue")
+        page.mouse.up()
+        assert "680 vertices" in page.inner_text("#dirty")
+        page.keyboard.press("Control+z")
+        assert "0 vertices" in page.inner_text("#dirty")
+    page.mouse.move(656, 466)
+    page.mouse.down()
+    page.mouse.move(700, 468, steps=3)
+    assert "680 vertices" in page.inner_text("#dirty")
+    page.keyboard.press("Escape")
+    page.mouse.up()
+    assert "0 vertices" in page.inner_text("#dirty")
 
     def apply_delta(value):
         page.fill("#moveX", value)
@@ -46,11 +84,13 @@ def exercise_tree(page):
         page.click("#save")
     project = json.loads(downloaded.value.path().read_bytes())
     assert len(project["terrain"]) == 680
+    assert project["labels"] == {"1185":"Hay wagon"}
     page.set_input_files("#file", downloaded.value.path())
     page.wait_for_function("() => document.querySelector('#toast').hidden")
     assert "680 vertices" in page.inner_text("#dirty")
     page.fill("#sceneSearch", "#1185")
-    page.dblclick("#mesh-node-1185 .label")
+    page.click("#mesh-node-1185 .label")
+    assert "Hay wagon" in page.inner_text("#meshSummary")
     page.click("#treeReset")
     assert "0 vertices" in page.inner_text("#dirty")
     page.click("#mesh-node-1186")
@@ -95,6 +135,8 @@ def exercise(page, url):
         page.screenshot(path=OUT / (name + ".png"))
 
     ready("Beach_1")
+    assert page.is_visible("#scenePanel") and page.is_visible("#sceneKeys")
+    page.click("#terrainMode")
     capture("terrain")
     clip = dict(x=370, y=280, width=660, height=300)
     original = page.screenshot(clip=clip)
