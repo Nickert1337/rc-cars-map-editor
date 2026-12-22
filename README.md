@@ -1,6 +1,6 @@
 # RC Cars Map Editor
 
-Fly through the ten original **RC Cars** tracks and [three Amsterdam examples](#amsterdam-examples), sculpt the road, move checkpoints and place world objects in one 3D editor for Windows.
+Fly through the ten original **RC Cars** tracks and [Canal Loop](#amsterdam--canal-loop), sculpt the road, move checkpoints and place world objects in one 3D editor for Windows.
 
 **Bring your own game.** You need a purchased, installed copy of RC Cars. This project targets the Steam edition. The editor reads the scenes, textures and baked lighting from your installation. The repository includes editor code and interface screenshots. It contains no game binaries, scene files or standalone textures.
 
@@ -37,27 +37,29 @@ The launcher uses a dedicated Chrome or Edge profile under `%LOCALAPPDATA%\RC Ca
 
 **Auto** reduces the pixel count on a software renderer. **Performance** limits the resolution on any adapter. **Full resolution** uses the normal device scale up to 1.7. These settings affect only the viewport. The exported mesh stays the same.
 
-## Amsterdam examples
+## Amsterdam · Canal Loop
 
-Open **Amsterdam · Examples** in the circuit list. The [City generator](city.js) builds three fictional courses with editable meshes, checkpoints and player starts. The [material loader](city-art.js) reads street, brick, wood, water, foliage and other textures from your local game. The texture status shows how many came from RC Cars. Signs, window details and lighting use editor artwork. A fallback is available when the game texture helper is missing.
+Select **City 1 · Canal Loop** in the circuit list. Descend to the wharf, return through a warehouse above the same road, then cross a flower market and a dig site. Choose one of nine practice starts in the right panel to try a specific section.
 
-| Course | Challenge | Practice from the right panel |
-| --- | --- | --- |
-| [City 1 · Canal Loop](docs/screenshots/city-1.png) | Descend to the wharf, return through a warehouse above the same road, then cross a flower market and a dig site. | Pick one of nine starts, then choose **Section in RC Cars**. |
-| [City 2 · Market Square](docs/screenshots/city-2.png) | Dodge shoppers, dive under two market counters and climb the loading dock. | [Apple stand](docs/screenshots/stunt-2.png) lines you up with the apple stand. Watch the legs of the counter. |
-| [City 3 · Last Tram](docs/screenshots/city-3.png) | Race under the flyover, weave through a bike shop and cross above the tram tracks. | [Bike shop](docs/screenshots/stunt-3.png) starts outside the entrance. Steer between the displays. |
+The [City generator](city.js) builds the course in the browser. The [material loader](city-art.js) reads textures from your local game. The editor supplies signs, window details and lighting. The texture status shows how many came from RC Cars.
 
-### Canal Loop driving prototype
+![The Canal Loop starting grid and first descent](docs/screenshots/city-1.png)
 
-![The warehouse crossing above the low wharf in Canal Loop](docs/screenshots/city-1.png)
+Layout 11 keeps the compact streets introduced in layout 10. The starting street is six units wide. The cars and pedestrians keep their original size.
 
-Layout 9 closes the [gap beside the warehouse arch](docs/screenshots/canal-m013.png) from the low quay. The high road now meets the brick piers on both banks. The wooden approaches follow the curved quay. The [dockside crane](docs/screenshots/canal-crane.png) stands on its own loading apron across from the barge. The [eastern pier](docs/screenshots/canal-frontage.png) leads towards a row of stepped gables, warehouses, shops and shuttered homes. Older projects retain their saved geometry. Select City 1 from the circuit list to load the latest version.
+**Try a collision.** Choose **Drive in browser** and drive straight ahead to knock the first cans down the street. Press **R** to put the car and loose objects back. The editor keeps race motion separate from your saved positions.
+
+Choose [Dynamic → Dynamic objects](docs/screenshots/canal-dynamic.png) to reposition ten cans, three traffic cones and two balls. Drag a pin horizontally or Shift-click the road to place the object on the surface. The browser uses simple stand-ins. An export uses the game's own movable objects.
+
+![Scattered cans on the narrower starting street](docs/screenshots/canal-street.png)
+
+The high road meets the [warehouse arch](docs/screenshots/canal-m013.png) on both banks. The wooden approaches follow the curved quay. The [dockside crane](docs/screenshots/canal-crane.png) stands on its own loading apron across from the barge. The [eastern pier](docs/screenshots/canal-frontage.png) leads towards a row of stepped gables, warehouses, shops and shuttered homes. Older projects retain their saved geometry. Select City 1 from the circuit list to load the latest version.
 
 ![Barge jump between the loading quay and canal houses](docs/screenshots/canal-jump.png)
 
 The road has uneven cobbles, drainage channels, staggered rises, banked turns and dirt ruts. Both the exported collision geometry and the editor use the new surface. The [Canal material atlas](art/README.md) supplies paving, brick, oak and stone.
 
-Choose **Drive in browser** to try your edits immediately. For the installed game, see [Driving controls](#driving-controls). The prototype follows a 590-unit route through 11 gates with about eight units of elevation change. The clock starts at the first gate. The white ring on the minimap marks the next gate. Return through the start after gate 11 to record a lap. Press **Backspace** to recover at the last gate with the clock running, **R** to restart or **Esc** to fly again.
+Choose **Drive in browser** to try your edits immediately. For the installed game, see [Driving controls](#driving-controls). The prototype follows a 354-unit route through 11 gates with about five units of elevation change. The clock starts at the first gate. The white ring on the minimap marks the next gate. Return through the start after gate 11 to record a lap. Press **Backspace** to recover at the last gate with the clock running, **R** to restart or **Esc** to fly again.
 
 The continuous main route needs no jump. Orange dashes on the minimap show three optional cuts. They rejoin the course before the next gate.
 
@@ -76,12 +78,6 @@ The continuous main route needs no jump. Orange dashes on the minimap show three
 The current Canal Loop places signs, market stalls, loose bricks, lamps and crates against the road triangles. Their initial heights account for the camber and both levels of the warehouse crossing. Moving static meshes or sculpting the road later leaves the other meshes in place.
 
 The practice menu, chase buggy, lap clock and shortcut hints are editor aids. The generated track has editable road sections, physical branches and normal RC Cars gates.
-
-### Market Square and Last Tram
-
-![Market Square with striped market stalls, fruit crates and a slalom](docs/screenshots/city-2.png)
-
-![Last Tram with a raised crossing and clock tower](docs/screenshots/city-3.png)
 
 ### Driving controls
 
@@ -117,7 +113,7 @@ During a preview, **Start here in RC Cars** starts a fresh race at the car's cur
 
 Older City exports can crash at `0x00493280` on icon `ACP10` or stop in the console with `TOO MANY CHECKPOINTS` and map error 40. New exports use up to seven race gates and retain the other positions as route waypoints. The browser keeps the full gate list. **Start line in RC Cars** converts old exports temporarily. To launch directly from Steam, restore Urban 2 and export again with this version first.
 
-New Canal Loop exports assign the game's stone and wood surface types to the custom paving, masonry and timber. All three City tracks keep the checkered paint out of wheel collisions in both driving modes. The posts and overhead sign remain solid. To update an older installation, save the project, quit RC Cars, restore Urban 2 and export the saved project again.
+New Canal Loop exports assign the game's stone and wood surface types to the custom paving, masonry and timber. Canal Loop keeps the checkered paint out of wheel collisions in both driving modes. The posts and overhead sign remain solid. To update an older installation, save the project, quit RC Cars, restore Urban 2 and export the saved project again.
 
 The export is experimental. Back up Urban 2, save your project and quit RC Cars first. The editor uses the installed **Urban 2** slot for one City at a time. Keep `active-variant.json` until the original has been restored.
 

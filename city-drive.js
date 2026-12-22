@@ -1,6 +1,7 @@
 import * as T from './three.module.min.js';
 import {vehicle} from './vehicle.js';
 import {drivingParts} from './city.js';
+import {streetMotion} from './street-props.js';
 
 const vec=(...a)=>new T.Vector3(...a);
 const cell=x=>Math.floor(x/2);
@@ -153,13 +154,14 @@ export function suspension(probe){
   };
 }
 
-export function driver(model,xyz,player,crowd=null){
+export function driver(model,xyz,player,crowd=null,changes={}){
   const probe=cityCollision(model,xyz,crowd),step=suspension(probe);
   const position=vec().fromArray(player);
   const start=probe(position.x,position.y-.4,position.z);
   if(start.hit)throw Error('Start blocked by '+start.hit+'. Move Player onto open ground.');
   position.y=start.floor;
-  const car=vehicle(position,T.MathUtils.degToRad(player[3]),probe.ground,step,crowd);
+  const motion=streetMotion(model,changes,probe);
+  const car=vehicle(position,T.MathUtils.degToRad(player[3]),probe.ground,step,crowd,motion);
   function spawn(){
     if(car.airborne)return null;
     const {x,y,z}=position,contact=probe(x,y,z);
@@ -191,7 +193,7 @@ export function driver(model,xyz,player,crowd=null){
     camera.position.copy(position).add(vec(-dx*arm,.46+arm*((model.district?.19:.29)-.6*pitch),-dz*arm));
     camera.rotation.set((model.district?-.091:-.185)+pitch*.6,angle+Math.PI,0,'YXZ');
   }
-  return Object.assign(car,{view,spawn});
+  return Object.assign(car,{view,spawn,motion});
 }
 
 // The chase car is a view aid. It is independent of the scene and export.

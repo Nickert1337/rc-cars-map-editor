@@ -231,7 +231,7 @@ def server(initial=None, *, session=None):
     assets = {"": ROOT/"world.html", "world.js": ROOT/"world.js", "boot.js": ROOT/"boot.js",
               "surfaces.js":ROOT/"surfaces.js", "hierarchy.js":ROOT/"hierarchy.js",
               "city.js":ROOT/"city.js", "city-art.js":ROOT/"city-art.js",
-              "vehicle.js":ROOT/"vehicle.js",
+              "vehicle.js":ROOT/"vehicle.js", "street-props.js":ROOT/"street-props.js",
               "city-drive.js":ROOT/"city-drive.js", "canal.js":ROOT/"canal.js",
               "view-batches.js":ROOT/"view-batches.js",
               "mesh-index.js":ROOT/"mesh-index.js", "people.js":ROOT/"people.js",

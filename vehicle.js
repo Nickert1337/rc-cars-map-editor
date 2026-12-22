@@ -4,7 +4,7 @@ const tick=1/120;
 const wheelbase=.396,trackWidth=.462;
 const mounts=[[-1,-1],[-1,1],[1,-1],[1,1]];
 
-export function vehicle(position,yaw,ground,move,crowd){
+export function vehicle(position,yaw,ground,move,crowd,motion){
   let pending=0,speed=0,slip=0,steering=0,spin=0;
   let pitch=0,roll=0,pitchRate=0,rollRate=0,heave=0,springRate=0;
   let airborne=false,airTime=0,lastJump=0,braking=false,elapsed=0,missed=null;
@@ -86,6 +86,7 @@ export function vehicle(position,yaw,ground,move,crowd){
       spin+=speed*dt/.116;
       if(hit)break;
     }
+    motion?.step(tick,position,dx,dz,vx,vz);
     if(airborne){
       pitch=Math.max(-.35,pitch-.62*tick);
       pitchRate=rollRate=0;

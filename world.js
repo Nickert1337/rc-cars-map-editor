@@ -6,7 +6,8 @@ import {fetchSurfaces} from './surfaces.js';
 import {createHierarchy} from './hierarchy.js';
 import {createHandles} from './handles.js';
 import {clearStart} from './spawn.js';
-import {examples,makeCity,exportCity} from './city.js';
+import {examples,archivedProjects,makeCity,exportCity} from './city.js';
+import {streetMeshes,objectHeight} from './street-props.js';
 import {cityCollision,driver,shoppers,suspension,chaseCar,lapClock} from './city-drive.js';
 import {citySurfaces} from './city-art.js';
 const $=id=>document.getElementById(id);
@@ -98,7 +99,7 @@ brush.visible=ring.visible=false;scene.add(brush,ring);
 const ray=new T.Raycaster(), pointer=new T.Vector2();
 let model, display, wire, geometry, original, xyz, partIndex, fullIndices, collisionIndices;
 let shapes,shapeLines;
-let people,surfaces, surfaceLoad, materialNames=[];
+let people,street,surfaces, surfaceLoad, materialNames=[];
 let current, project={}, busy=false, tool='fly', drag=null, inside=false, dirty=false, timer;
 let history=[],future=[], altered=new Set(), index;
 const changed=new Set();
@@ -166,6 +167,7 @@ function showSelection(){
 function setMarker(name,values){
   if(values.every((v,i)=>v===model.markers[name][i]))delete project.changes[name];
   else project.changes[name]=values;
+  if(model.objects?.[name])street.reset();
   if(model.route.includes(name))buildRoute();
   if(name===selected)showSelection();
   dirty=true;updateStatus();
@@ -198,7 +200,9 @@ function makePins(){
   $('selection').replaceChildren();$('pins').replaceChildren();
   for(const name of names){
     const type=model.types[name];
-    $('selection').add(new Option((type==='Gate'?'Checkpoint':type)+' · '+name,name));
+    const label=model.objects?.[name];
+    const title=label==='Conus'?'Traffic cone':label==='Ball_CB'?'Ball':label?'Soda can':type==='Gate'?'Checkpoint':type;
+    $('selection').add(new Option(title+' · '+name,name));
     const pin=document.createElement('button');
     pin.className='pin';pin.dataset.name=name;pin.setAttribute('aria-label',name);
     pin.style.setProperty('--pin',colors[type]);
@@ -317,6 +321,7 @@ async function loadSurfaces(){
 function remake(){
   // RC Cars and Three.js share the same world axes and triangle order.
   surfaceLoad?.abort();surfaces?.dispose();surfaces=null;people?.dispose();people=null;
+  street?.dispose();street=streetMeshes(scene,model,marker);
   $('demo').hidden=!model.demo;$('playtest').hidden=!!model.demo;
   $('demoTitle').textContent=model.demo||'';
   $('driveMode').value='preview';
@@ -336,7 +341,7 @@ function remake(){
   sun.intensity=model.night?1.45:model.district?3.14:2.1;
   sun.shadow.bias=model.district?-.000105:-.00055;
   sun.shadow.normalBias=model.district?.028:.06;
-  const span=model.demo&&!model.shortcuts?46:102;
+  const span=model.demo&&!model.shortcuts?46:102*(model.cityScale||1);
   Object.assign(sun.shadow.camera,{left:-span,right:span,top:span,bottom:-span});
   sun.shadow.camera.updateProjectionMatrix();
   if(display){scene.remove(display,wire,shapes,shapeLines);geometry.dispose();shapes.geometry.dispose()}
@@ -392,7 +397,7 @@ function remake(){
   hierarchy.load(model,geometry.attributes.position,original,project.labels);
   selected='Player';$('category').value='';makePins();
   buildRoute();spawn();updateStatus();
-  if(model.shortcuts){
+  if(model.shortcuts&&model.cityScale===1){
     camera.position.set(13,17,14);
     camera.lookAt(-14,4.3,0);
   }
@@ -411,7 +416,8 @@ async function load(key,obj={}){
   busy=true;finish();keys.clear();notice('Loading terrain…',0);
   try{
     stopRide();
-    const next=Object.hasOwn(examples,key)?makeCity(key,obj.source):await get('scene/'+key);
+    const archived=Object.hasOwn(archivedProjects,key)&&obj.source;
+    const next=Object.hasOwn(examples,key)||archived?makeCity(key,obj.source):await get('scene/'+key);
     if(!next.tree||next.parts[0]?.length<9)throw Error('Restart Editor 3D.cmd to load the updated mesh data.');
     if(obj.track&&(obj.source!==next.source||obj.track!==next.track||![1,2].includes(obj.version)))throw Error('The base track has changed. Restore any active variant first.');
     for(const [id,value] of Object.entries(obj.labels||{})){
@@ -426,6 +432,11 @@ async function load(key,obj={}){
          ||vec(...v).distanceTo(vec().fromArray(next.xyz,3*Number(key)))>12.001)throw Error('Invalid terrain edit.');
     }
     if(!!next.demo!==!!model?.demo)$('route').checked=!next.demo;
+    $('track').querySelector('[data-archive]')?.remove();
+    if(archived){
+      const option=new Option(next.demo+' (saved project)',key);
+      option.dataset.archive='';$('track').add(option);
+    }
     model=next;current=key;project={...obj,changes:{...obj.changes},labels:{...obj.labels}};dirty=false;history=[];future=[];
     remake();$('toast').hidden=true;
   }catch(e){notice('Could not load track. '+e.message,0);console.error(e);fetch('scene-error').catch(()=>{})}
@@ -438,8 +449,13 @@ function spawn(){
   const start=point(marker('Player')),dest=point(marker(model.route[1]));
   if(model.demo){
     if(model.shortcuts){
-      camera.position.copy(start).add(vec(-.8,8.5,2.1));
-      camera.lookAt(start.clone().add(vec(-1,-1.7,-16)));
+      if(model.cityScale<1){
+        camera.position.copy(start).add(vec(-.23,.86,1.98));
+        camera.lookAt(start.clone().add(vec(0,-.26,-5.7)));
+      }else{
+        camera.position.copy(start).add(vec(-.8,8.5,2.1));
+        camera.lookAt(start.clone().add(vec(-1,-1.7,-16)));
+      }
       return;
     }
     const canal=current==='City_1';
@@ -764,7 +780,10 @@ canvas.onpointerdown=e=>{
   const hit=pick();
   if(!hit)return;
   if(tool==='objects'){
-    if(e.shiftKey)editMarker([hit.point.x,hit.point.y,hit.point.z,marker(selected)[3]]);
+    if(e.shiftKey){
+      const kind=model.objects?.[selected];
+      editMarker([hit.point.x,hit.point.y+(kind?objectHeight(kind):0),hit.point.z,marker(selected)[3]]);
+    }
     return;
   }
   trackBrush(hit);
@@ -801,7 +820,7 @@ window.addEventListener('keydown',e=>{
     else if(e.code==='KeyC'&&!e.repeat)hood=!hood;
     else if(e.code==='KeyR'&&!e.repeat)startDrive(practice);
     else if(e.code==='Backspace'&&clock&&!e.repeat){
-      try{car=driver(model,xyz,recovery,crowd);keys.clear()}
+      try{car=driver(model,xyz,recovery,crowd,project.changes);keys.clear()}
       catch(error){notice(error.message)}
     }
     else keys.add(e.code);
@@ -989,9 +1008,9 @@ $('file').onchange=async e=>{
   if(!file||!confirmed())return;
   try{
     const obj=JSON.parse(await file.text());
-    const key=[...$('track').options].find(o=>o.value.toLowerCase()+'.sb'===obj.track.toLowerCase());
+    const key=projectKey(obj.track);
     if(!key)throw Error('Track not found.');
-    await load(key.value,obj);
+    await load(key,obj);
   }catch(err){report(err)}
 };
 $('track').onchange=e=>{if(confirmed())load(e.target.value);else e.target.value=current};
@@ -1049,6 +1068,7 @@ function stopRide(){
     editView=null;
   }
   if(crowd){crowd=null;poseShoppers()}
+  street?.reset();
   riding=false;car=null;probe=null;keys.clear();hot=true;
   driveControls();
   $('ride').textContent='Preview lap';$('rideProgress').hidden=true;
@@ -1087,7 +1107,7 @@ function startDrive(stunt){
   stopRide();finish();keys.clear();hierarchy.clear();selectTool('scene');
   const actors=model.shoppers?.length?shoppers(model,xyz):null;
   practice=stunt;
-  try{car=driver(model,xyz,start,actors);crowd=actors}
+  try{car=driver(model,xyz,start,actors,project.changes);crowd=actors}
   catch(error){notice(error.message);return}
   editView={position:camera.position.clone(),rotation:camera.rotation.clone()};
   document.body.classList.add('driving');
@@ -1160,6 +1180,7 @@ function frame(time){
     const hit=car.advance(dt,axis('KeyW','KeyS')||axis('ArrowUp','ArrowDown'),
       axis('KeyD','KeyA')||axis('ArrowRight','ArrowLeft'),keys.has('Space'));
     if(crowd)poseShoppers();
+    street?.update(car.motion);
     car.view(camera,buggy,hood);
     const mode=buggy.visible?'Chase':'Hood';
     const contact=hit?'Blocked · '+hit:car.airborne?'Air · '+car.airTime.toFixed(2)+' s':
@@ -1204,6 +1225,10 @@ function frame(time){
     fetch('ready').catch(()=>{});
   }
 }
+function projectKey(track){
+  return [...Array.from($('track').options,o=>o.value),...Object.keys(archivedProjects)]
+    .find(k=>k.toLowerCase()+'.sb'===track?.toLowerCase());
+}
 async function init(){
   const {maps,initial,materials}=await get('catalog');
   materialNames=materials;
@@ -1218,7 +1243,7 @@ async function init(){
   // export. Keep the active slot locked and its restore controls available.
   const initialProject=state.active&&state.city!==initial?.track?null:initial;
   const track=initialProject?.track||state.active;
-  const key=[...maps,...Object.keys(examples)].find(k=>k.toLowerCase()+'.sb'===track?.toLowerCase())||maps[0];
+  const key=projectKey(track)||maps[0];
   sliders();
   await load(key,initialProject||{});
   selectTool(model?'scene':'fly');

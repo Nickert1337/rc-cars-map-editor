@@ -2,8 +2,9 @@ import {buildCanal} from './canal.js';
 import * as T from './three.module.min.js';
 import {randomStream,stockName} from './city-art.js';
 
-export const examples={
-  City_1:'Canal Loop',
+export const examples={City_1:'Canal Loop'};
+// Only existing project files can request the retired generators.
+export const archivedProjects={
   City_2:'Market Square',
   City_3:'Last Tram'
 };
@@ -51,6 +52,7 @@ export function exportCity(model,xyz,changes={}){
   const parts=drivingParts(model);
   return {track,xyz:Array.from(xyz),triangles,parts,palette,materials,uv,colors,
     markers:{...model.markers,...changes},route,stock,
+    objects:model.objects,
     actors:model.nativePeople?model.shoppers.map(({kind,x,y,z,dx,dz})=>
       [kind,x,y,z,T.MathUtils.radToDeg(Math.atan2(dx,dz))]):undefined};
 }
@@ -59,8 +61,11 @@ export function exportCity(model,xyz,changes={}){
 // The local Z axis points out of the front of a facade or market stall.
 export function makeCity(key,source){
   const canal=key==='City_1',market=key==='City_2',night=key==='City_3';
-  const current=key+'-layout-'+(canal?9:4);
-  const abutments=canal&&(!source||source===current);
+  if(!canal&&(!Object.hasOwn(archivedProjects,key)||!source))throw Error('Unknown example');
+  const current=key+'-layout-'+(canal?11:4);
+  const loose=canal&&(!source||source===current);
+  const compact=loose||canal&&source==='City_1-layout-10';
+  const abutments=compact||canal&&source==='City_1-layout-9';
   const waterfront=abutments||canal&&source==='City_1-layout-8';
   const relief=waterfront||canal&&source==='City_1-layout-7';
   const district=relief||canal&&source==='City_1-layout-6';
@@ -68,8 +73,8 @@ export function makeCity(key,source){
   const legacy=source===key+'-layout-1';
   const stunts=!legacy&&source!==key+'-layout-2';
   const rand=randomStream(302);
-  const title=examples[key];
-  const model={demo:title,night,nativePeople,district,relief,waterfront,abutments,track:key+'.sb',source:nativePeople?current:key+'-layout-'+(legacy?1:stunts?3:2),
+  const title=examples[key]||archivedProjects[key];
+  const model={demo:title,night,nativePeople,district,relief,waterfront,abutments,cityScale:compact?.6:1,track:key+'.sb',source:nativePeople?current:key+'-layout-'+(legacy?1:stunts?3:2),
     shoppers:[],
     tree:[[title,-1]],parts:[],xyz:[],triangles:[],materials:[],palette:[],uv:[],colors:[],
     types:{},markers:{},route:[],bounds:[[-32,-4,-40],[32,30,40]]};
@@ -534,6 +539,7 @@ export function makeCity(key,source){
 
   if(canal&&(nativePeople||source==='City_1-layout-4')){
     model.source=source||current;
+    if(loose)model.objects={};
     buildCanal(model,{section,object,splitStart,at,shape,box,pole,rod,board,ball,house,treeAt,lamp,boat,
       bicycle,crate,wheel,shopper,windowPane,cap});
     model.stock=palette.map(name=>stockName(name,district));

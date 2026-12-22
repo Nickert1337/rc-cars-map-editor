@@ -209,6 +209,27 @@ def exercise_city(page, ready, capture):
           if(previous.xyz.length!==300538*3||previous.relief)results.push('Canal layout 6 changed');
           const relief=makeCity(key,'City_1-layout-7');
           if(relief.xyz.length!==315610*3||!relief.relief||relief.waterfront)results.push('Canal layout 7 changed');
+          const previousSpan=makeCity(key,'City_1-layout-9');
+          if(previousSpan.xyz.length!==330253*3||previousSpan.cityScale!==1)results.push('Canal layout 9 changed');
+          const staticStreet=makeCity(key,'City_1-layout-10');
+          if(staticStreet.triangles.length!==236864*3||staticStreet.objects)results.push('Canal layout 10 changed');
+          const scale=m.cityScale;
+          if(scale!==.6||Object.keys(m.objects).length!==15||m.parts.some(([n])=>n.startsWith('Soda can')))
+            results.push('Missing dynamic street objects or duplicate static geometry');
+          const firstCan=new T.Vector3().fromArray(m.markers.Cola1);
+          const testCar=driver(m,m.xyz,m.markers.Player);
+          const can=testCar.motion.bodies.find(b=>b.name==='Cola1');
+          const originalAngle=can.rotation.clone();
+          for(let frame=0;frame<90;frame++){
+            if(testCar.advance(1/60,1,0))results.push('Can blocked the car');
+          }
+          if(can.position.distanceTo(firstCan)<1||originalAngle.angleTo(can.rotation)<.01||
+              testCar.speed<5||!firstCan.equals(new T.Vector3().fromArray(m.markers.Cola1)))
+            results.push('Missing impact, rotation or persistent marker changed');
+          const movedCan=[firstCan.x+1,firstCan.y,firstCan.z,55];
+          const repeat=driver(m,m.xyz,m.markers.Player,null,{Cola1:movedCan});
+          if(!repeat.motion.bodies[0].position.equals(new T.Vector3().fromArray(movedCan)))
+            results.push('Moved object ignored');
           const oldWharf=makeCity(key,'City_1-layout-8');
           if(oldWharf.xyz.length!==330153*3||oldWharf.abutments)results.push('Canal layout 8 changed');
           // Check both faces of the bridge, including the line of sight from M013.
@@ -224,17 +245,23 @@ def exercise_city(page, ready, capture):
           for(const side of [-1,1]){
             for(const z of [-5.2,5.25,6,7,8]){
               for(const y of [.35,3,7.5]){
-                ray.set(new T.Vector3(-14+side*7,y,z),new T.Vector3(-side,0,0));
-                if((ray.intersectObject(bridge)[0]?.distance??Infinity)>5)results.push(['Open abutment',side,z,y]);
+                ray.set(new T.Vector3(-14+side*7,y,z).multiplyScalar(scale),new T.Vector3(-side,0,0));
+                if((ray.intersectObject(bridge)[0]?.distance??Infinity)>5*scale)results.push(['Open abutment',side,z,y]);
               }
             }
           }
-          ray.set(new T.Vector3(-14,1,0),new T.Vector3(0,1,0));
-          if(Math.abs((ray.intersectObject(bridge)[0]?.point.y??0)-7.62)>.001)
+          ray.set(new T.Vector3(-14,1,0).multiplyScalar(scale),new T.Vector3(0,1,0));
+          if(Math.abs((ray.intersectObject(bridge)[0]?.point.y??0)-7.62*scale)>.001)
             results.push('Missing bridge soffit');
           bridge.material.dispose();span.dispose();
           const boxes=m.parts.map(([name,first,num])=>[name,
             new T.Box3().setFromArray(m.xyz.slice(3*first,3*(first+num)))]);
+          const {objectHeight}=await import('./street-props.js');
+          for(const [name,kind] of Object.entries(m.objects)){
+            const [x,y,z]=m.markers[name],ground=m.ground(x,z,y);
+            if(!Number.isFinite(ground)||Math.abs(y-ground-objectHeight(kind))>.001||probe(x,ground,z).hit)
+              results.push(['Blocked or floating dynamic object',name]);
+          }
           const houses=boxes.filter(([n])=>n.startsWith('Canal house'));
           for(const [name,box] of boxes){
             if(!/^(Harbour crane|Houseboat|Quay lamp|Elm )/.test(name))continue;
@@ -308,8 +335,8 @@ def exercise_city(page, ready, capture):
               if(gap>.01||gap<-.04)results.push(['Ground contact',name,foot,gap]);
             }
           }
-          if(flight||curve.getLength()<500)results.push('Main route must be long and jump-free');
-          if(!(Math.abs(probe(-14,.22,0).floor-.22)<.1&&Math.abs(probe(-14,8.2,0).floor-8.2)<.1))
+          if(flight||curve.getLength()<350||curve.getLength()>360)results.push('Main route must be long and jump-free');
+          if(!(Math.abs(probe(-14*scale,.22*scale,0).floor-.22*scale)<.1&&Math.abs(probe(-14*scale,8.2*scale,0).floor-8.2*scale)<.1))
             results.push('Warehouse crossing');
           if(makeCity(key,'City_1-layout-3').route.length!==35)results.push('Old project layout');
           for(let k=0;k<m.xyz.length;k++){
@@ -323,9 +350,9 @@ def exercise_city(page, ready, capture):
             const via=m.route.map(n=>new T.Vector3().fromArray(m.markers[n]));
             if(short){
               // Flatten the run-up, inject two pier alignment points and drive the bore.
-              via.splice(44,4,new T.Vector3(-50,4,30),new T.Vector3(-50,2.4,46));
-              via.splice(26,5,new T.Vector3(32,1.4,-32.1),new T.Vector3(46,2,-28.91));
-              via.splice(16,8,new T.Vector3(-17,.5,-29),new T.Vector3(-6,1,-29),new T.Vector3(6,.5,-29));
+              via.splice(44,4,new T.Vector3(-50,4,30).multiplyScalar(scale),new T.Vector3(-50,2.4,46).multiplyScalar(scale));
+              via.splice(26,5,new T.Vector3(32,1.4,-32.1).multiplyScalar(scale),new T.Vector3(46,2,-28.91).multiplyScalar(scale));
+              via.splice(15,9,new T.Vector3(-26,.5,-29).multiplyScalar(scale),new T.Vector3(-17,.5,-29).multiplyScalar(scale),new T.Vector3(-6,1,-29).multiplyScalar(scale),new T.Vector3(6,.5,-29).multiplyScalar(scale));
             }
             const line=new T.CatmullRomCurve3(via,true).getSpacedPoints(4000);
             const car=driver(m,m.xyz,m.markers.Player,shoppers(m,m.xyz)),tick=lapClock(gates),camera=new T.PerspectiveCamera();
@@ -333,10 +360,11 @@ def exercise_city(page, ready, capture):
             for(let i=0;i<12000;i++){
               const dist=k=>car.position.distanceToSquared(line[k%4000]);
               while(pos<4000&&dist(pos+1)<dist(pos))pos++;
-              const goal=line[(pos+13)%4000];
+              const goal=line[(pos+16)%4000];
               car.view(camera);
               const delta=Math.atan2(goal.x-car.position.x,goal.z-car.position.z)-camera.rotation.y+Math.PI;
-              const hit=car.advance(1/60,1,-T.MathUtils.clamp(Math.atan2(Math.sin(delta),Math.cos(delta))*6,-1,1));
+              // Use the same cruising speed for both laps. Full throttle overshoots the tight pier exit.
+              const hit=car.advance(1/60,car.speed>6?0:1,-T.MathUtils.clamp(Math.atan2(Math.sin(delta),Math.cos(delta))*6,-1,1));
               const lap=tick(car.position,1/60);
               if(lap.previous)return lap.previous;
               if((hit&&!hit.startsWith('Shopper'))||pos>=4000)return [short,pos,hit,car.position,lap];
@@ -372,18 +400,16 @@ def exercise_city(page, ready, capture):
             results.push('Shopper did not cross');
         }
         if(conflicts.size)results.push([key,...conflicts]);
-        if(key==='City_3'&&!(probe(1.84,0,7).floor<.1&&probe(1.84,2.24,7).floor>2.2))
-          results.push('Rail crossing heights');
         const stunt=driver(m,m.xyz,m.practice.start);
         if(key==='City_1'){
           let peak=0,airborne=false;
-          for(let tick=0;tick<350&&stunt.position.x<6;tick++){
+          for(let tick=0;tick<350&&stunt.position.x<6*m.cityScale;tick++){
             const hit=stunt.advance(1/60,1,0);
             if(!stunt.spawn())airborne=true;
             peak=Math.max(peak,stunt.position.y);
             if(hit){results.push('Could not land '+hit);break}
           }
-          if(!airborne||stunt.lastJump<=0||stunt.airborne||peak<2||stunt.position.x<6||stunt.position.y>.62)results.push('Jump short');
+          if(!airborne||stunt.lastJump<=0||stunt.airborne||peak<2*m.cityScale||stunt.position.x<6*m.cityScale||stunt.position.y>.62*m.cityScale)results.push('Jump short');
         }
         const start=m.markers.Player;
         function drive(xyz){
@@ -420,7 +446,7 @@ def exercise_city(page, ready, capture):
           geo.setIndex(m.triangles);
           geo.addGroup(0,m.triangles.length,0);
           const visible=viewBatches(geo,index.boxes,owners);
-          camera.position.set(28,2.4,-33);camera.lookAt(50,3,-28);
+          camera.position.set(28,2.4,-33).multiplyScalar(m.cityScale);camera.lookAt(new T.Vector3(50,3,-28).multiplyScalar(m.cityScale));
           visible.cull(camera);
           const draws=geo.groups[0].count,version=geo.index.version;
           if(!draws||draws>=m.triangles.length/2)results.push('Pier frustum');
@@ -440,106 +466,114 @@ def exercise_city(page, ready, capture):
         route.fulfill(json=dict(quick=False, watching=False))
 
     page.route("**/quick-city", intercept_city)
-    for i, title in enumerate(("Canal Loop", "Market Square", "Last Tram"), 1):
-        key = f"City_{i}"
-        page.click("#sceneMode")
-        page.select_option("#track", key)
-        ready(key)
-        assert page.inner_text("#demoTitle") == title
-        assert page.is_hidden("#playtest") and page.is_disabled("#apply") and page.is_disabled("#quick")
-        assert "from RC Cars" in page.inner_text("#textureStatus")
-        assert "NPCs" in page.inner_text("#textureStatus") and "unavailable" not in page.inner_text("#textureStatus")
-        assert page.is_enabled("#installCity") and page.is_enabled("#cityQuick")
-        assert page.evaluate("""() => document.querySelector('#game').getBoundingClientRect().bottom
-            < document.querySelector('#viewButtons').getBoundingClientRect().top""")
-        capture("city-" + str(i))
-        if i == 1:
-            for view, eye, target in [
-                ("m013", [13.890058, 2.370516, 5.449072], [11.487357, 2.286874, 4.232288]),
-                ("jump", [-31, 9.5, -28], [-10, 4.1, -30]),
-                ("crane", [-19, 7, -26], [-7, 6, -37]),
-                ("frontage", [30, 5, -30], [46, 5, -35]),
-            ]:
-                page.evaluate("args => window.reviewCamera(...args)", [eye, target])
-                capture("canal-" + view)
-            page.evaluate("window.reviewCamera([13,17,14],[-14,4,0])")
-        with page.expect_response("**/quick-city") as quick:
-            page.click("#cityQuick")
-        data = quick.value.request.post_data_json
-        assert data["key"] == "Urban_2" and data["city"]["track"] == key + ".sb"
-        assert [a[0] for a in data["city"]["actors"]] == [["Woman", "Man"], ["Woman", "Man", "Woman"], ["Woman"]][i-1]
-        assert len(data["spawn"]) == 4 and len(data["city"]["triangles"]) > 30000
-        page.wait_for_function("() => !document.querySelector('#cityQuick').disabled")
-        assert page.inner_text("#drive") == "Drive in browser"
-        with page.expect_response("**/quick-city") as grid:
-            page.click("#startLine")
-        x, y, z, yaw = data["city"]["markers"]["cp_1"]
-        assert grid.value.request.post_data_json["spawn"] == [x, y + .4, z, yaw]
-        page.wait_for_function("() => !document.querySelector('#drive').disabled")
-        if i == 1:
-            page.select_option("#driveMode", "game")
-            assert page.inner_text("#drive") == "Drive in RC Cars"
-            for button, expected in [("#drive", data["city"]["markers"]["Player"]),
-                                     ("#practice", [-14, 8.68, -6, 0])]:
-                page.select_option("#practicePoint", "2")
-                with page.expect_response("**/quick-city") as native:
-                    page.click(button)
-                assert native.value.request.post_data_json["spawn"] == expected
-                page.wait_for_function("() => !document.querySelector('#drive').disabled")
-            page.select_option("#practicePoint", "0")
-        page.select_option("#driveMode", "preview")
-        page.click("#drive")
-        assert page.inner_text("#drive") == "Stop driving"
-        page.keyboard.down("w")
-        if i == 1:
-            page.wait_for_function("() => document.querySelector('#lapTime').textContent.includes('1/11 gates')")
-        page.wait_for_timeout(650)
-        page.keyboard.up("w")
-        if i == 1:
-            with page.expect_response("**/quick-city") as here:
-                page.click("#handoff")
-            launch = here.value.request.post_data_json
-            assert launch["spawn"][2] < 38 and launch["city"]["markers"]["Player"][2] == 38
-            page.click("#drive")
-            page.keyboard.press("Backspace")
-            assert page.is_visible("#lapTime")
-        page.keyboard.press("r")
-        page.keyboard.press("Escape")
-        assert page.inner_text("#drive") == "Drive in browser"
-        assert page.is_hidden("#telemetry")
-        if i == 1:
-            assert page.locator("#practicePoint option").count() == 9
-            for index, name in [(1, "pier"), (2, "warehouse"), (3, "market"), (4, "pipe"), (5, "cellars"),
-                                (6, "drains"), (7, "rollers"), (8, "ruts")]:
-                page.select_option("#practicePoint", str(index))
-                page.click("#practice")
-                assert "Practice" in page.inner_text("#lapTime")
-                capture("canal-" + name)
-                page.keyboard.press("Escape")
-            page.select_option("#practicePoint", "0")
-        else:
-            assert page.is_hidden("#practicePoint")
-        page.click("#practice")
-        assert page.inner_text("#drive") == "Stop driving"
-        capture("stunt-" + str(i))
-        page.keyboard.press("Escape")
-        page.click("#ride")
-        page.wait_for_function("() => document.querySelector('#rideProgress').value > 0.01")
-        page.keyboard.press("Escape")
-        assert page.is_hidden("#rideProgress")
+    key = "City_1"
+    assert page.locator("#track optgroup option").all_text_contents() == ["City 1 · Canal Loop"]
     page.click("#sceneMode")
-    page.fill("#sceneSearch", "Blue tram")
-    page.locator("#sceneTree .label").filter(has_text="Blue tram").click()
+    page.select_option("#track", key)
+    ready(key)
+    assert page.inner_text("#demoTitle") == "Canal Loop"
+    assert page.is_hidden("#playtest") and page.is_disabled("#apply") and page.is_disabled("#quick")
+    assert "from RC Cars" in page.inner_text("#textureStatus")
+    assert "NPCs" in page.inner_text("#textureStatus") and "unavailable" not in page.inner_text("#textureStatus")
+    assert page.is_enabled("#installCity") and page.is_enabled("#cityQuick")
+    assert page.evaluate("""() => document.querySelector('#game').getBoundingClientRect().bottom
+        < document.querySelector('#viewButtons').getBoundingClientRect().top""")
+    capture("city-1")
+    for view, eye, target in [
+        ("street", [24.7, 5.32, 34.8], [24.5, 4.2, 29]),
+        ("m013", [13.890058, 2.370516, 5.449072], [11.487357, 2.286874, 4.232288]),
+        ("jump", [-31, 9.5, -28], [-10, 4.1, -30]),
+        ("crane", [-19, 7, -26], [-7, 6, -37]),
+        ("frontage", [30, 5, -30], [46, 5, -35]),
+    ]:
+        page.evaluate("args => window.reviewCamera(...args.map(p => p.map(v => v*.6)))", [eye, target])
+        capture("canal-" + view)
+    page.evaluate("window.reviewCamera([14.5,2.98,20.05],[14.32,2.51,18.3])")
+    page.click("#objectMode")
+    page.select_option("#category", "Object")
+    assert page.locator("#selection option").count() == 15
+    page.select_option("#selection", "Cola1")
+    capture("canal-dynamic")
+    page.click("#sceneMode")
+    page.evaluate("window.reviewCamera([7.8,10.2,8.4],[-8.4,2.4,0])")
+    with page.expect_response("**/quick-city") as quick:
+        page.click("#cityQuick")
+    data = quick.value.request.post_data_json
+    assert data["key"] == "Urban_2" and data["city"]["track"] == key + ".sb"
+    assert [a[0] for a in data["city"]["actors"]] == ["Woman", "Man"]
+    assert len(data["spawn"]) == 4 and len(data["city"]["triangles"]) > 30000
+    page.wait_for_function("() => !document.querySelector('#cityQuick').disabled")
+    assert page.inner_text("#drive") == "Drive in browser"
+    with page.expect_response("**/quick-city") as grid:
+        page.click("#startLine")
+    x, y, z, yaw = data["city"]["markers"]["cp_1"]
+    assert grid.value.request.post_data_json["spawn"] == [x, y + .4, z, yaw]
+    page.wait_for_function("() => !document.querySelector('#drive').disabled")
+    page.select_option("#driveMode", "game")
+    assert page.inner_text("#drive") == "Drive in RC Cars"
+    for button, expected in [("#drive", data["city"]["markers"]["Player"]),
+                             ("#practice", [-14*.6, 8.2*.6+.48, -6*.6, 0])]:
+        page.select_option("#practicePoint", "2")
+        with page.expect_response("**/quick-city") as native:
+            page.click(button)
+        assert native.value.request.post_data_json["spawn"] == expected
+        page.wait_for_function("() => !document.querySelector('#drive').disabled")
+    page.select_option("#practicePoint", "0")
+    page.select_option("#driveMode", "preview")
+    page.click("#drive")
+    assert page.inner_text("#drive") == "Stop driving"
+    page.keyboard.down("w")
+    page.wait_for_function("() => document.querySelector('#lapTime').textContent.includes('1/11 gates')")
+    page.wait_for_timeout(650)
+    page.keyboard.up("w")
+    with page.expect_response("**/quick-city") as here:
+        page.click("#handoff")
+    launch = here.value.request.post_data_json
+    assert launch["spawn"][2] < 38*.6 and launch["city"]["markers"]["Player"][2] == 38*.6
+    page.click("#drive")
+    page.keyboard.press("Backspace")
+    assert page.is_visible("#lapTime")
+    page.keyboard.press("r")
+    page.keyboard.press("Escape")
+    assert page.inner_text("#drive") == "Drive in browser"
+    assert page.is_hidden("#telemetry")
+    assert page.locator("#practicePoint option").count() == 9
+    for index, name in [(1, "pier"), (2, "warehouse"), (3, "market"), (4, "pipe"), (5, "cellars"),
+                        (6, "drains"), (7, "rollers"), (8, "ruts")]:
+        page.select_option("#practicePoint", str(index))
+        page.click("#practice")
+        assert "Practice" in page.inner_text("#lapTime")
+        capture("canal-" + name)
+        page.keyboard.press("Escape")
+    page.select_option("#practicePoint", "0")
+    page.click("#practice")
+    assert page.inner_text("#drive") == "Stop driving"
+    capture("stunt-1")
+    page.keyboard.press("Escape")
+    page.click("#ride")
+    page.wait_for_function("() => document.querySelector('#rideProgress').value > 0.01")
+    page.keyboard.press("Escape")
+    assert page.is_hidden("#rideProgress")
+    page.click("#sceneMode")
+    page.click("#objectMode")
+    page.select_option("#category", "Object")
+    page.select_option("#selection", "Cola1")
+    page.fill("#yaw", "42")
+    page.click("#transform button[type=submit]")
+    page.click("#sceneMode")
+    page.fill("#sceneSearch", "Chicane barrier")
+    page.locator("#sceneTree .label").filter(has_text="Chicane barrier").click()
     page.fill("#moveX", ".3")
     page.click("#changeMesh button[type=submit]")
     with page.expect_download() as downloaded:
         page.click("#save")
     project = json.loads(downloaded.value.path().read_bytes())
-    assert project["track"] == "City_3.sb" and project["terrain"]
-    page.select_option("#track", "City_1")
-    ready("City_1")
+    assert project["track"] == "City_1.sb" and project["source"] == "City_1-layout-11" and project["terrain"]
+    assert project["changes"]["Cola1"][3] == 42
+    page.select_option("#track", "Beach_1")
+    ready("Beach_1")
     page.set_input_files("#file", downloaded.value.path())
-    ready("City_3")
+    ready("City_1")
     assert str(len(project["terrain"])) + " vertices" in page.inner_text("#dirty")
     page.select_option("#track", "Beach_1")
     ready("Beach_1")

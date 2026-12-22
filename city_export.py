@@ -50,7 +50,12 @@ def validate_markers(payload):
             check(groups and name == f"cp_{len(groups)}_{len(groups[-1])}", "Invalid City waypoint order.")
             groups[-1].append(name)
     check(2 <= len(groups) <= 32, "Invalid City gate count.")
-    for name in ["Player", *route]:
+    objects = payload.get("objects", {})
+    check(isinstance(objects, dict) and len(objects) <= 15, "Invalid City object list.")
+    for name, kind in objects.items():
+        check(kind in ("Cola", "Tonic", "Conus", "Ball_CB") and isinstance(name, str)
+              and re.fullmatch(kind+r"[1-9][0-9]?", name), "Unknown movable object.")
+    for name in ["Player", *route, *objects]:
         pos = markers.get(name)
         check(isinstance(pos, list) and len(pos) == 4 and
               all(type(v) in (float, int) and math.isfinite(v) and abs(v) <= limit
@@ -452,6 +457,7 @@ def build_city(data, payload):
     buffers = geometry(payload)
     xyz, _, colors, tri, _ = buffers
     markers = payload["markers"]
+    objects = payload.get("objects", {})
     normals = face_normals(xyz[tri])
     image, cells = make_atlas(colors, tri, normals, payload["track"] == "City_3.sb")
     # Keep the header, model and external GLTX records at their original offsets.
@@ -465,7 +471,7 @@ def build_city(data, payload):
     writer = Writer(data[:start])
     ids = add_textures(writer, data, payload["stock"])
     check({"sky_up_u", "icon_start", "icon_chp_1", "icon_chp_3"}.issubset(ids))
-    limits = np.concatenate((xyz, np.array([markers[n][:3] for n in ["Player", *payload["route"]]])))
+    limits = np.concatenate((xyz, np.array([markers[n][:3] for n in ["Player", *payload["route"], *objects]])))
     low = np.minimum(np.floor(limits.min(0))-3, [-52, -7, -87]).astype("<f4")
     high = np.maximum(np.ceil(limits.max(0))+3, [90, 8, 50]).astype("<f4")
     grid = CellTable(low, high)
@@ -479,6 +485,7 @@ def build_city(data, payload):
         count = sky(writer, grid, index, ids)
     grid.write(writer)
     write_atlas(writer, len(ids), image.tobytes())
+    wrote_objects = False
     for kind, pos, end in records:
         if kind not in (b"INST", b"FOLD"):
             continue
@@ -500,11 +507,18 @@ def build_city(data, payload):
         elif name == b"Checkpoints":
             writer.checkpoints(groups, markers)
         elif name == b"stones":
-            # Never leave stock dynamic objects in the middle of a custom road.
+            # Replace the stock placements, referencing the installed stone library.
             with writer.node("FOLD", "stones"):
                 writer.field(0x307b, b"0000")
+                for label, asset in objects.items():
+                    with writer.node("INST", label):
+                        writer.transform(markers[label])
+                        writer.field(0x4072, asset.encode("ascii")+b"\0")
+                        writer.field(0x4074, b"\0")
+                wrote_objects = True
         else:
             writer.relocate(data, pos-6, end)
+    check(not objects or wrote_objects, "Urban 2 has no dynamic object folder.")
     grid.visibility(writer, count)
     for start in (model, desc):
         struct.pack_into("<I", writer.data, start-4, len(writer.data))

@@ -195,7 +195,7 @@ function contactMap(model,xyz){
   c.width=2048;c.height=1024;
   const g=c.getContext('2d'),map=new T.CanvasTexture(c);
   map.flipY=false;
-  const props=model.parts.filter(([name])=>/^(Tulip stall|Produce crate|Quayside shipment|Forklift|Coffee |Quay lamp|Canal bicycle|Overturned|Spilled|Striped trestle|Excavator$|Handcart|Quay bollard|Bend chevrons|Loose bricks|Mooring lines)/.test(name));
+  const props=model.parts.filter(([name])=>/^(Soda can |Lost parcel|Roadworks cone|Tulip stall|Produce crate|Quayside shipment|Forklift|Coffee |Quay lamp|Canal bicycle|Overturned|Spilled|Striped trestle|Excavator$|Handcart|Quay bollard|Bend chevrons|Loose bricks|Mooring lines)/.test(name));
   const box=new T.Box3(),point=new T.Vector3();
   function draw(){
     g.fillStyle='white';g.fillRect(0,0,c.width,c.height);
@@ -205,8 +205,9 @@ function contactMap(model,xyz){
       const {min,max}=box;
       const x=(min.x+max.x)/2,z=(min.z+max.z)/2;
       g.save();
-      g.translate((x+90)*1024/180+(min.y>7.5?1024:0),(z+90)*1024/180);
-      g.scale((.38+.77*(max.x-min.x))*1024/180,(.38+.77*(max.z-min.z))*1024/180);
+      const scale=model.cityScale,px=1024/(180*scale);
+      g.translate(512+x*px+(min.y>7.5*scale?1024:0),512+z*px);
+      g.scale((.38*scale+.77*(max.x-min.x))*px,(.38*scale+.77*(max.z-min.z))*px);
       const gradient=g.createRadialGradient(0,0,0,0,0,1);
       gradient.addColorStop(0,'rgba(0,0,0,.81)');
       gradient.addColorStop(.4,'rgba(0,0,0,.56)');
@@ -258,7 +259,7 @@ export async function citySurfaces(model,xyz,names){
       mat.onBeforeCompile=shader=>{
         shader.uniforms.contactMap={value:contacts.map};
         shader.vertexShader='varying vec3 site;\n'+shader.vertexShader.replace(
-          '#include <begin_vertex>','#include <begin_vertex>\n site=position;');
+          '#include <begin_vertex>',`#include <begin_vertex>\n site=position/${model.cityScale.toFixed(2)};`);
         shader.fragmentShader='uniform sampler2D contactMap; varying vec3 site;\n'+shader.fragmentShader.replace(
           '#include <map_fragment>',`
           #include <map_fragment>

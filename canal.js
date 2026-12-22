@@ -1,4 +1,5 @@
 import * as T from './three.module.min.js';
+import {objectHeight} from './street-props.js';
 
 // X, Z, road elevation and half-width. The two visits to (-14, 0) are
 // separated by the upper floor of the warehouse.
@@ -145,7 +146,13 @@ function roadSurface(model,steps){
       return best;
     }
   }
-  return {sampler,addStrip};
+  function rescale(factor){
+    for(const {box} of faces){
+      box.min.multiplyScalar(factor);
+      box.max.multiplyScalar(factor);
+    }
+  }
+  return {sampler,addStrip,rescale};
 }
 
 export function buildCanal(model,kit){
@@ -518,7 +525,7 @@ export function buildCanal(model,kit){
     for(let i=0;i<32;i++)for(let j=0;j<2;j++)
       box((i-15.5)*.24,.027,j*.24,.24,.02,.24,(i+j)%2?ivory:iron);
   });
-  place('Chicane barrier',23.65,3.87,20,.17,()=>{
+  place('Chicane barrier',model.cityScale<1?23.1:23.65,3.87,20,.17,()=>{
     box(0,.47,0,2.16,.5,.18,red);
     for(const s of [-1,1]){
       box(.81*s,.42,0,.14,.88,.36,wood);
@@ -677,6 +684,8 @@ export function buildCanal(model,kit){
     // Keep the passage under the counter clear even on a steep descent.
     for(let v=first;v<model.xyz.length;v+=3){
       const offset=(model.xyz[v]-base.x)*Math.sin(base.yaw)+(model.xyz[v+2]-base.z)*Math.cos(base.yaw);
+      // Leave space for the unscaled buggy and antenna under the counter.
+      if(model.cityScale<1)model.xyz[v+1]=base.y+(model.xyz[v+1]-base.y)*1.32;
       model.xyz[v+1]+=slope*offset;
     }
   }
@@ -1060,7 +1069,97 @@ export function buildCanal(model,kit){
       for(const x of [-.52,.52])box(x,.35,0,.075,.7,.08,iron);
     },pi);
   }
+  if(model.cityScale<1&&!model.objects){
+    // Preserve the static vertex ranges in saved layout 10 projects.
+    section('Street clutter');
+    // Positions use the same spline coordinates as the kerbs. Keep the centre
+    // clear and place each item separately so it can be moved in the tree.
+    const cans=[
+      [.56,-1.34],[.66,-1.97],[.94,1.66],[3.3,1.37],[5.41,-1.64],[8.52,1.31],
+      [10.7,-1.5],[13.46,1.85],[16.51,-1.39],[19.65,1.27],[22.24,-1.72],
+      [24.42,-1.46],[27.58,-1.53],[29.24,1.69],[32.26,1.42],[33.65,-1.68],
+      [36.28,1.31],[38.58,-1.28],[40.35,-1.47],[43.99,1.48],[47.64,1.48],
+      [50.85,-1.56],[52.68,1.43],[54.8,-1.32],[54.86,-1.85]
+    ];
+    const paint=['#ed3026','#0783b4','#ffc02e','#089569'];
+    const silver='#d9dfdf';
+    cans.forEach(([s,lane],i)=>{
+      const tint=paint[i%paint.length],fallen=i%3!==0;
+      trackside('Soda can '+(i+1),s,lane,()=>{
+        const point=t=>fallen?[t,.16,0]:[0,.21+t,0];
+        const band=(a,b,r,color)=>rod(point(a),point(b),r,color);
+        band(-.19,.19,.15,tint);
+        band(-.21,-.19,.145,silver);
+        band(.19,.21,.145,silver);
+        band(-.094,-.054,.154,'#fff6dc');
+        band(.082,.102,.154,'#fff6dc');
+        band(.21,.217,.092,'#67757b');
+        box(...point(.221),fallen?.015:.066,fallen?.066:.015,.114,silver);
+      },i*2.39);
+    });
+    const cone=new T.CylinderGeometry(.24,1,1,10);
+    const stripe=new T.CylinderGeometry(.49,.65,1,10,1,true);
+    const cones=[[1.38,1.56],[11.3,-1.69],[28.17,1.7],[44.14,-1.53],[46.37,-1.72],[53.21,1.41]];
+    cones.forEach(([s,lane],i)=>{
+      trackside('Roadworks cone '+(i+1),s,lane,()=>{
+        box(0,.046,0,.54,.092,.54,iron);
+        pole(0,.36,0,.242,.55,'#ff630d',cone);
+        pole(0,.401,0,.25,.112,'#fff6dc',stripe);
+      },s);
+    });
+    cone.dispose();stripe.dispose();
+    const parcels=[[4.39,-1.54],[9.46,1.8],[17.31,1.32],[20.82,-1.54],
+                   [34.5,-1.74],[37.56,1.58],[49.6,1.68],[55.49,1.57]];
+    parcels.forEach(([s,lane],i)=>{
+      trackside('Lost parcel '+(i+1),s,lane,()=>{
+        box(0,.16,0,.59,.32,.41,'#cd9051');
+        box(0,.162,0,.09,.326,.416,'#985626');
+        box(.145,.327,.04,.16,.01,.115,'#fff9e6');
+      },s*1.7);
+    });
+  }
   if(detailed)seatProps(model);
+  if(model.cityScale<1){
+    scaleDistrict(model);
+    surface.rescale(model.cityScale);
+    if(model.objects){
+      // The game resolves these names through the installed stone library.
+      // Only their locations scale with the street, not the physical props.
+      const spots=[
+        [.56,-.1,'Cola'],[.61,-.58,'Tonic'],[.94,1.66,'Cola'],[1.38,1.56,'Conus'],
+        [5.41,-1.64,'Tonic'],[9.46,1.8,'Ball_CB'],[13.46,1.85,'Cola'],
+        [17.31,1.32,'Tonic'],[24.42,-1.46,'Cola'],[28.17,1.7,'Conus'],
+        [33.65,-1.68,'Tonic'],[38.58,-1.28,'Cola'],[40.35,-1.47,'Ball_CB'],
+        [44.14,-1.53,'Conus'],[50.85,-1.56,'Tonic']
+      ];
+      const counts={};
+      for(const [s,lane,kind] of spots){
+        const p=road(s,lane),x=p.x*model.cityScale,z=p.z*model.cityScale;
+        const name=kind+(counts[kind]=(counts[kind]||0)+1);
+        const y=model.ground(x,z,p.y*model.cityScale);
+        model.objects[name]=kind;
+        model.types[name]='Object';
+        model.markers[name]=[x,y+objectHeight(kind),z,(s*137.5)%360];
+      }
+    }
+  }
+}
+
+// Scale the connected district in one pass so banks, ramps and the two
+// warehouse levels still meet. Vehicle and gate offsets are in game units.
+function scaleDistrict(model){
+  const scale=model.cityScale;
+  for(let i=0;i<model.xyz.length;i++)model.xyz[i]*=scale;
+  for(const corner of model.bounds)for(let i=0;i<3;i++)corner[i]*=scale;
+  for(const line of model.shortcuts)for(const p of line){p[0]*=scale;p[1]*=scale}
+  function place(p,clearance){
+    p[0]*=scale;p[2]*=scale;
+    p[1]=(p[1]-clearance)*scale+clearance;
+  }
+  for(const name of model.route)place(model.markers[name],.08);
+  place(model.markers.Player,.48);
+  for(const [,start] of model.starts)place(start,.48);
+  for(const actor of model.shoppers)for(const key of ['x','y','z','dx','dz'])actor[key]*=scale;
 }
 
 // Fit feet independently on banked turns. Translate rigid items as a whole
@@ -1081,7 +1180,7 @@ function seatProps({parts,xyz,ground}){
   for(const [name,first,num] of parts){
     if(name==='Loose bricks'){
       for(let j=first;j<first+num;j+=24)settle(j,24);
-    }else if(/^(Spilled tulips|Quayside shipment|Produce crate|Quay lamp|Canal bicycle|Chicane barrier|Forklift|Coffee shipment|Overturned delivery|Mooring cleat|Quay bollard)| direction$/.test(name)){
+    }else if(/^(Soda can |Lost parcel|Roadworks cone|Spilled tulips|Quayside shipment|Produce crate|Quay lamp|Canal bicycle|Chicane barrier|Forklift|Coffee shipment|Overturned delivery|Mooring cleat|Quay bollard)| direction$/.test(name)){
       settle(first,num);
     }else if(['Bend chevrons','Tulip stall','Start arch'].includes(name)){
       // The posts are box primitives. Only lower their bottom corners.
