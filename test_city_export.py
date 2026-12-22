@@ -141,6 +141,7 @@ class CityTests(unittest.TestCase):
     def test_bad_geometry_or_marker_rejected(self):
         for key, value in (("stock", ["../test"]), ("route", ["cp_2","cp_1","cp_3"]),
                            ("materials", [7,0,0]), ("triangles", [0,1,3,3,4,5,6,7,8]),
+                           ("actors", [["Unknown",0,0,0,0]]), ("actors", [["Man",1,2,3,float("nan")]]),
                            ("xyz", [float("nan")]*27), ("xyz", [0]*27)):
             with self.subTest(key=key):
                 payload = sample()

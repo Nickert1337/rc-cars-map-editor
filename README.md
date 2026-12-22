@@ -58,6 +58,8 @@ The continuous main route needs no jump. Orange dashes on the minimap show three
 | [Flower market](docs/screenshots/canal-market.png) | Slip under a counter or steer around the shoppers on the descent. |
 | [Drain pipe](docs/screenshots/canal-pipe.png) | Aim for the pipe or take the wide bank past the excavator. |
 
+The current Canal Loop places signs, market stalls, loose bricks, lamps and crates against the road triangles. Their initial heights account for the camber and both levels of the warehouse crossing. Moving static meshes or sculpting the road later leaves the other meshes in place.
+
 The practice menu, chase buggy, lap clock and shortcut hints are editor aids. The generated track has editable road sections, physical branches and normal RC Cars gates. Opening an older project retains its previous route. Select City 1 afresh for the new layout.
 
 ### Market Square and Last Tram
@@ -79,7 +81,7 @@ The export is experimental. Back up Urban 2, save your project and quit RC Cars 
 - **Test quick** temporarily exports your edits and requests a minimized race. Hover over the button to inspect the proposed start. If the camera has no usable target, City uses Player. Quit the game to restore Urban 2 automatically.
 - **Export to Urban 2** installs the current scene until you restore it. Choose **Test via Steam** and follow the [Steam setup](e2e/README.md), or select Urban 2 in the game. Quit RC Cars, then choose **Restore Urban 2**. If the editor has been closed, reopen it from the same directory and use **Restore original**.
 
-The export includes solid meshes, the collision grid, game material references, lighting, Player and the route. Shoppers export as static obstacles. The original slot supplies NPCs, sounds and shortcut metadata. The exporter does not rebuild AI splines or the minimap. Lighting and signs can look different in RC Cars. The automated checks verify the scene file and recovery. Confirm driving and appearance in the game before relying on an export.
+The export includes solid meshes, the collision grid, game material references, lighting, Player and the route. Current City layouts reference the installed `Man` and `Woman` actors. The editor loads their beach outfits from `RCCarsDB/people.sb` and the local texture library. The in-editor walk and collision bounds are approximations. The export only places native instances. Older saved layouts keep their original static figures. The original slot supplies sounds and shortcut metadata. The exporter does not rebuild AI splines or the minimap. Lighting and signs can look different in RC Cars. The automated checks verify the scene file and recovery. Confirm driving and appearance in the game before relying on an export.
 
 ## Make a track variant
 

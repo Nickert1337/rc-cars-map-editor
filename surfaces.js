@@ -113,15 +113,11 @@ export async function fetchSurfaces(key,model,xyz,renderer,signal){
   geom.setAttribute('position',pos);
   const mesh=new T.Mesh(geom,materials);
   mesh.frustumCulled=false;
-  function refresh(){
-    for(let i=0;i<n;i++){
-      const j=refs[i]*3;
-      pos.array[3*i]=xyz[j];pos.array[3*i+1]=xyz[j+1];pos.array[3*i+2]=xyz[j+2];
-    }
-    pos.needsUpdate=true;
+  for(let i=0;i<n;i++){
+    const j=refs[i]*3;
+    pos.setXYZ(i,xyz[j],xyz[j+1],xyz[j+2]);
   }
-  refresh();
-  return {mesh,refresh,total,expected,
+  return {mesh,refs:refs.subarray(0,n),total,expected,
     update(solid,light){
       strength.value=light?1:0;
       for(const mat of materials)mat.visible=!solid||mat.userData.solid;

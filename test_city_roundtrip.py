@@ -8,7 +8,7 @@ from unittest.mock import patch
 import numpy as np
 from playwright.sync_api import sync_playwright
 
-from circuits import Track, catalog
+from circuits import Track, catalog, scene
 from fly import Session, server
 from terrain import Grid, World, faces
 
@@ -42,7 +42,7 @@ class CityRoundTrip(unittest.TestCase):
             path = Path(folder)/"urban_2.sb"
             path.write_bytes(original)
             session = Session({"Urban_2": path}, path.with_suffix(".json"))
-            initial = dict(track="City_1.sb", source="City_1-layout-4", version=2)
+            initial = dict(track="City_1.sb", source="City_1-layout-5", version=2)
             with server(initial, session=session) as httpd, patch("fly.GAME", path.parent):
                 thread = threading.Thread(target=httpd.serve_forever, daemon=True)
                 thread.start()
@@ -65,7 +65,17 @@ class CityRoundTrip(unittest.TestCase):
                         self.assertTrue(result.value.ok, result.value.status)
                         self.assertEqual(session.status()["city"], key+".sb")
                         self.assertEqual(Track(path, False).route, route)
-                        count = self.assert_masks(path.read_bytes())
+                        data = path.read_bytes()
+                        actors = []
+                        for _, kind, name, fields in scene(data):
+                            if kind == "INST" and 0x4072 in fields:
+                                a, b = fields[0x4072]
+                                if name != "Player":
+                                    actors.append(data[a:b-1].decode("ascii"))
+                        self.assertEqual(actors, {"City_1": ["Woman", "Man"],
+                                                  "City_2": ["Woman", "Man", "Woman"],
+                                                  "City_3": ["Woman"]}[key])
+                        count = self.assert_masks(data)
                         with page.expect_response("**/restore") as restored:
                             page.click("#cityRestore")
                         self.assertTrue(restored.value.ok, restored.value.status)

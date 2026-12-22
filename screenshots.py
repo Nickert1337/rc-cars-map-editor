@@ -200,6 +200,22 @@ def exercise_city(page, ready, capture):
           }else y=n.floor;
         }
         if(key==='City_1'){
+          if(makeCity(key,'City_1-layout-4').parts.length!==455)results.push('Canal layout 4 changed');
+          // Check for actual contact with the banked road, including both sign legs.
+          for(const [name,first,num] of m.parts){
+            if(!/^(Bend chevrons|Loose bricks|Quay lamp|Produce crate|Tulip stall|Canal bicycle)| direction$/.test(name))continue;
+            const feet=name==='Bend chevrons'?[1,2]:name==='Tulip stall'?[0,1,2,3]:
+              name==='Loose bricks'?[0,1,2]:null;
+            for(const foot of feet||[0]){
+              const begin=(first+foot*24)*3,end=begin+(feet?24:num)*3;
+              let gap=Infinity;
+              for(let j=begin;j<end;j+=3){
+                const y=m.xyz[j+1],floor=m.ground(m.xyz[j],m.xyz[j+2],y);
+                if(floor!==undefined)gap=Math.min(gap,y-floor);
+              }
+              if(gap>.01||gap<-.04)results.push(['Ground contact',name,foot,gap]);
+            }
+          }
           if(flight||curve.getLength()<500)results.push('Main route must be long and jump-free');
           if(!(Math.abs(probe(-14,.22,0).floor-.22)<.1&&Math.abs(probe(-14,8.2,0).floor-8.2)<.1))
             results.push('Warehouse crossing');
@@ -238,6 +254,8 @@ def exercise_city(page, ready, capture):
           const normal=simulate(false),fast=simulate(true);
           if(!(fast>0&&fast<normal))results.push([normal,fast]);
         }
+        if(!m.nativePeople||!m.shoppers.length||m.parts.some(([name])=>name.startsWith('Shopper')))
+          results.push('Expected installed pedestrians');
         if(m.shoppers.length){
           const crowd=shoppers(m,m.xyz),a=crowd.actors[0];
           const test=cityCollision(m,m.xyz,crowd);
@@ -246,7 +264,7 @@ def exercise_city(page, ready, capture):
           if(test(center.x,ground,center.z).hit!==a.name)results.push('Shopper missing');
           crowd.walk(2.9);
           const moved=a.bounds.getCenter(new T.Vector3());
-          if(test(moved.x,ground,moved.z).hit!==a.name||test(center.x,ground,center.z).hit===a.name)
+          if(test(moved.x,a.bounds.min.y,moved.z).hit!==a.name||test(center.x,ground,center.z).hit===a.name)
             results.push('Shopper did not cross');
         }
         if(conflicts.size)results.push([key,...conflicts]);
@@ -277,6 +295,37 @@ def exercise_city(page, ready, capture):
           moved[i*3]+=start[0]-center.x;
           moved[i*3+2]+=start[2]-1.6-center.z;
         }
+        if(key==='City_1'){
+          const {viewBatches}=await import('./view-batches.js');
+          const {meshIndex}=await import('./mesh-index.js');
+          const vertices=new Float32Array(m.xyz),index=meshIndex(m,vertices);
+          const ray=new T.Ray(new T.Vector3(start[0],12,start[2]-1.6),new T.Vector3(0,-1,0));
+          let tested=0;
+          const intersect=ray.intersectTriangle.bind(ray);
+          ray.intersectTriangle=(...args)=>{tested++;return intersect(...args)};
+          const road=index.nearest(ray,true);
+          vertices.set(moved.slice(3*first,3*(first+count)),3*first);
+          index.refit(m.parts.findIndex(part=>part[1]===first));
+          const barrier=index.nearest(ray,true);
+          if(!road||!barrier||barrier.point.y<=road.point.y+.2||tested>m.triangles.length/30)
+            results.push(['Indexed picking after move',tested]);
+          const geo=new T.BufferGeometry(),camera=new T.PerspectiveCamera(65,1.6,.045,1000);
+          const owners=new Uint16Array(vertices.length/3);
+          m.parts.forEach(([,start,n],id)=>owners.fill(id,start,start+n));
+          geo.setIndex(m.triangles);
+          geo.addGroup(0,m.triangles.length,0);
+          const visible=viewBatches(geo,index.boxes,owners);
+          camera.position.set(28,2.4,-33);camera.lookAt(50,3,-28);
+          visible.cull(camera);
+          const draws=geo.groups[0].count,version=geo.index.version;
+          if(!draws||draws>=m.triangles.length/2)results.push('Pier frustum');
+          visible.cull(camera);
+          if(geo.index.version!==version)results.push('Repeated index upload');
+          visible.cull(camera,true);
+          if(geo.groups[0].count!==m.triangles.length||!geo.index.array.every((id,i)=>id===m.triangles[i]))
+            results.push('Missing shadow casters');
+          geo.dispose();
+        }
         if(!(drive(m.xyz)>5&&drive(moved)<1.2))results.push(key+' barrier did not move');
       }
       return results;
@@ -294,12 +343,14 @@ def exercise_city(page, ready, capture):
         assert page.inner_text("#demoTitle") == title
         assert page.is_hidden("#playtest") and page.is_disabled("#apply") and page.is_disabled("#quick")
         assert "from RC Cars" in page.inner_text("#textureStatus")
+        assert "NPCs" in page.inner_text("#textureStatus") and "unavailable" not in page.inner_text("#textureStatus")
         assert page.is_enabled("#installCity") and page.is_enabled("#cityQuick")
         capture("city-" + str(i))
         with page.expect_response("**/quick-city") as quick:
             page.click("#cityQuick")
         data = quick.value.request.post_data_json
         assert data["key"] == "Urban_2" and data["city"]["track"] == key + ".sb"
+        assert [a[0] for a in data["city"]["actors"]] == [["Woman", "Man"], ["Woman", "Man", "Woman"], ["Woman"]][i-1]
         assert len(data["spawn"]) == 4 and len(data["city"]["triangles"]) > 30000
         page.wait_for_function("() => !document.querySelector('#cityQuick').disabled")
         page.click("#drive")

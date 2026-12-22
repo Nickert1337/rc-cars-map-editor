@@ -1,3 +1,6 @@
+import {viewBatches} from './view-batches.js';
+import {peopleView} from './people.js';
+import {meshIndex} from './mesh-index.js';
 import * as T from './three.module.min.js';
 import {fetchSurfaces} from './surfaces.js';
 import {createHierarchy} from './hierarchy.js';
@@ -18,7 +21,8 @@ renderer.outputColorSpace=T.SRGBColorSpace;
 const canvas=renderer.domElement;
 canvas.tabIndex=0;
 view.append(canvas);
-function resize(){camera.aspect=view.clientWidth/view.clientHeight;camera.updateProjectionMatrix();renderer.setSize(view.clientWidth,view.clientHeight)}
+let hot=false,hover=false;
+function resize(){hot=true;camera.aspect=view.clientWidth/view.clientHeight;camera.updateProjectionMatrix();renderer.setSize(view.clientWidth,view.clientHeight)}
 new ResizeObserver(resize).observe(view);
 resize();
 scene.background=new T.Color(0xaccfe2);
@@ -57,13 +61,14 @@ brush.visible=ring.visible=false;scene.add(brush,ring);
 const ray=new T.Raycaster(), pointer=new T.Vector2();
 let model, display, wire, geometry, original, xyz, partIndex, fullIndices, collisionIndices;
 let shapes,shapeLines;
-let surfaces, surfaceLoad, materialNames=[];
+let people,surfaces, surfaceLoad, materialNames=[];
 let current, project={}, busy=false, tool='fly', drag=null, inside=false, dirty=false, timer;
-let history=[],future=[], altered=new Set(), hot=false;
+let history=[],future=[], altered=new Set(), index;
+const changed=new Set();
 const keys=new Set();
 const hierarchy=createHierarchy(scene,focusParts,commitSelection,notice,action=>{
   dirty=true;remember(action);
-});
+},()=>hot=true);
 const handles=createHandles(camera,canvas,hierarchy);
 function notice(text,ms=3200){
   clearTimeout(timer);$('toast').hidden=false;$('toast').textContent=text;
@@ -253,12 +258,18 @@ async function loadSurfaces(){
   const request=surfaceLoad=new AbortController();
   $('textureStatus').textContent='Loading textures…';
   try{
+    const pedestrians=model.nativePeople?peopleView(model).catch(()=>null):null;
     const result=model.demo?await citySurfaces(model,xyz,materialNames):await fetchSurfaces(current,model,xyz,renderer,request.signal);
-    if(request.signal.aborted){result.dispose();return}
+    const view=await pedestrians;
+    if(request.signal.aborted){view?.dispose();result.dispose();return}
+    people=view;
+    if(people)scene.add(people.mesh);
     surfaces=result;
+    surfaces.view=viewBatches(surfaces.mesh.geometry,index.boxes,partIndex,surfaces.refs);
     scene.add(surfaces.mesh);
     $('textureStatus').textContent=surfaces.total+' / '+surfaces.expected+' textures loaded';
     if(model.demo)$('textureStatus').textContent+=surfaces.stock?' · '+surfaces.stock+' from RC Cars':' · fallback';
+    if(model.nativePeople)$('textureStatus').textContent+=people?' · '+model.shoppers.length+' NPCs':' · NPCs unavailable';
     applyIndices();hot=true;
   }catch(err){
     if(request.signal.aborted)return;
@@ -268,7 +279,7 @@ async function loadSurfaces(){
 }
 function remake(){
   // RC Cars and Three.js share the same world axes and triangle order.
-  surfaceLoad?.abort();surfaces?.dispose();surfaces=null;
+  surfaceLoad?.abort();surfaces?.dispose();surfaces=null;people?.dispose();people=null;
   $('demo').hidden=!model.demo;$('playtest').hidden=!!model.demo;
   $('demoTitle').textContent=model.demo||'';
   $('practicePoint').hidden=!model.starts;
@@ -297,6 +308,7 @@ function remake(){
        ||point(value).distanceTo(vec().fromArray(original,i*3))>12.001)throw Error('Invalid terrain vertex in this project.');
     point(value).toArray(xyz,i*3);altered.add(i);
   }
+  changed.clear();index=meshIndex(model,xyz);
   partIndex=new Uint16Array(xyz.length/3);
   const colors=new Float32Array(xyz.length),solidFaces=[],indices=[],shapeFaces=[];
   const colorCache=new Map();
@@ -441,7 +453,7 @@ function drawMap(){
     stopRide();
     const r=mini.getBoundingClientRect();
     camera.position.set(mx+((e.clientX-r.left)*370/r.width-185)/k,hi[1]+4,mz+((e.clientY-r.top)*320/r.height-160)/k);
-    camera.rotation.set(-1.39,0,0,'YXZ');
+    camera.rotation.set(-1.39,0,0,'YXZ');hot=true;
   };
 }
 const hints={
@@ -470,9 +482,11 @@ function selectTool(name){
   brush.material.color.setHex(name==='lower'?0xff6558:name==='reset'?0x31ffba:0xffbd3d);
   canvas.style.cursor=name==='fly'?'grab':browsing?'pointer':'crosshair';hot=true;
 }
-function cursor(e){
+function cursor(e,move=false){
   const r=canvas.getBoundingClientRect();
-  pointer.set((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2);hot=true;
+  pointer.set((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2);
+  if(move&&!drag&&['scene','fly','objects'].includes(tool))hover=true;
+  else hot=true;
 }
 function describeMesh(part){
   const [name,,,,,count,shape,parent,id]=part;
@@ -521,10 +535,9 @@ $('finder').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();goMesh()}};
 function pick(){
   if(!model)return null;
   camera.updateMatrixWorld();ray.setFromCamera(pointer,camera);
-  const hits=ray.intersectObject(display,false);
-  const shell=shapes.visible?ray.intersectObject(shapes,false)[0]:null;
+  const near=index.nearest(ray.ray,$('coll').checked);
+  const shell=shapes.visible?index.nearest(ray.ray,false,true):null;
   const partOf=hit=>model.parts[partIndex[hit.face.a]];
-  const near=hits[0];
   const showShape=shell&&(!near||shell.distance<=near.distance+.12);
   const meshText=near?describeMesh(partOf(near)):'';
   const shapeText=showShape?describeMesh(partOf(shell)):'';
@@ -532,7 +545,7 @@ function pick(){
   if($('shapeInfo').textContent!==shapeText)$('shapeInfo').textContent=shapeText;
   $('meshInfo').hidden=!near&&!showShape;
   const brushActive=tool!=='fly'&&tool!=='objects'&&tool!=='scene';
-  const surface=brushActive&&$('solid').checked?hits.find(h=>partOf(h)[3]):near;
+  const surface=brushActive&&$('solid').checked?(near&&partOf(near)[3]?near:index.nearest(ray.ray,true)):near;
   if(shell&&(!surface||shell.distance<surface.distance))return shell;
   return surface;
 }
@@ -543,15 +556,29 @@ function trackBrush(hit){
   brush.scale.setScalar(+$('radius').value);ring.scale.copy(brush.scale);
 }
 function modified(i){
+  changed.add(partIndex[i]);
   const o=3*i;
   if(xyz[o]===original[o]&&xyz[o+1]===original[o+1]&&xyz[o+2]===original[o+2])altered.delete(i);
   else altered.add(i);
 }
 function refresh(){
-  geometry.attributes.position.needsUpdate=true;
-  surfaces?.refresh();
+  const pos=geometry.attributes.position;
+  for(const id of changed){
+    index.refit(id);
+    const [,first,count]=model.parts[id];
+    pos.addUpdateRange(first*3,count*3);
+  }
+  // A hidden overlay can accumulate updates until it is drawn again.
+  if(pos.updateRanges.length>128){
+    pos.clearUpdateRanges();
+    pos.addUpdateRange(0,pos.array.length);
+  }
+  pos.needsUpdate=true;
+  if(surfaces?.refs)surfaces.view.refreshStock(xyz,changed);
+  else surfaces?.refresh(changed);
+  changed.clear();
   hierarchy.updateBounds();
-  renderer.shadowMap.needsUpdate=true;
+  if(!drag)renderer.shadowMap.needsUpdate=true;
   dirty=true;updateStatus();
 }
 function commitSelection(before,values){
@@ -586,29 +613,34 @@ function sculpt(dt){
   let touched=0;
   const solidOnly=$('solid').checked||$('coll').checked;
   const isolate=$('isolate').checked;
-  for(let i=0;i<xyz.length/3;i++){
-    const part=partIndex[i],j=i*3;
+  const area=new T.Sphere(center,radius);
+  for(let part=0;part<model.parts.length;part++){
     if((solidOnly&&!model.parts[part][3])||(isolate&&part!==drag.part)||
        (!shapes.visible&&model.parts[part][6]))continue;
-    const prev=push?drag.initial:xyz;
-    let x=prev[j],y=prev[j+1],z=prev[j+2];
-    const distance=((x-center.x)**2+(y-center.y)**2+(z-center.z)**2)/(radius*radius);
-    if(distance>=1)continue;
-    const weight=(1-distance)**2;
-    if(push){
-      x+=offset.x*weight;z+=offset.z*weight;
-    }else if(tool==='reset'){
-      x=original[j];y=original[j+1];z=original[j+2];
-    }else if(tool==='level'){
-      y+=(drag.center.y-y)*Math.min(1,dt*power*11*weight);
-    }else{
-      y+=(tool==='raise'?1:-1)*dt*power*2.7*weight;
+    if(!push&&!index.boxes[part].intersectsSphere(area))continue;
+    const [,first,count]=model.parts[part];
+    for(let i=first;i<first+count;i++){
+      const j=i*3;
+      const prev=push?drag.initial:xyz;
+      let x=prev[j],y=prev[j+1],z=prev[j+2];
+      const distance=((x-center.x)**2+(y-center.y)**2+(z-center.z)**2)/(radius*radius);
+      if(distance>=1)continue;
+      const weight=(1-distance)**2;
+      if(push){
+        x+=offset.x*weight;z+=offset.z*weight;
+      }else if(tool==='reset'){
+        x=original[j];y=original[j+1];z=original[j+2];
+      }else if(tool==='level'){
+        y+=(drag.center.y-y)*Math.min(1,dt*power*11*weight);
+      }else{
+        y+=(tool==='raise'?1:-1)*dt*power*2.7*weight;
+      }
+      const distanceFromStart=Math.hypot(x-original[j],y-original[j+1],z-original[j+2]);
+      if(distanceFromStart>12)continue;
+      if(!drag.before.has(i))drag.before.set(i,xyz.slice(j,j+3));
+      xyz[j]=x;xyz[j+1]=y;xyz[j+2]=z;
+      modified(i);touched++;
     }
-    const distanceFromStart=Math.hypot(x-original[j],y-original[j+1],z-original[j+2]);
-    if(distanceFromStart>12)continue;
-    if(!drag.before.has(i))drag.before.set(i,xyz.slice(j,j+3));
-    xyz[j]=x;xyz[j+1]=y;xyz[j+2]=z;
-    modified(i);touched++;
   }
   if(touched)refresh();
 }
@@ -629,7 +661,7 @@ function finish(){
     const after=marker(drag.name);
     if(drag.start.some((v,i)=>v!==after[i]))remember({name:drag.name,before:drag.start,after});
   }
-  if(drag?.before)recordVertices(drag.before);
+  if(drag?.before){recordVertices(drag.before);renderer.shadowMap.needsUpdate=true;hot=true}
   drag=null;
 }
 function replay(redo=false){
@@ -648,7 +680,7 @@ function replay(redo=false){
 }
 canvas.oncontextmenu=e=>e.preventDefault();
 canvas.onpointerenter=()=>inside=true;
-canvas.onpointerleave=()=>{inside=false;trackBrush(null);$('meshInfo').hidden=true};
+canvas.onpointerleave=()=>{inside=false;hot=true;trackBrush(null);$('meshInfo').hidden=true};
 function startTransform(e,kind,point){
   keys.clear();
   drag=handles.begin(e,kind,point);
@@ -660,7 +692,7 @@ function cancelTransform(){
     refresh();
     dirty=drag.wasDirty;
   }
-  drag=null;handles.end();updateStatus();hot=true;
+  drag=null;renderer.shadowMap.needsUpdate=true;handles.end();updateStatus();hot=true;
 }
 $('frame').onpointerdown=e=>{
   const grip=e.target.closest('[data-grip]');
@@ -700,7 +732,7 @@ canvas.onpointerdown=e=>{
   sculpt(.05);
 };
 canvas.onpointermove=e=>{
-  cursor(e);
+  cursor(e,true);
   if(drag?.tree){
     handles.move(e,drag);
   }else if(drag?.look){
@@ -793,7 +825,7 @@ function quickSpawn(){
 function aimedSpawn(){
   const forward=camera.getWorldDirection(vec());
   if(forward.y>=0)return null;
-  const hit=new T.Raycaster(camera.position,forward).intersectObject(display,false)[0];
+  const hit=index.nearest(new T.Ray(camera.position,forward),$('coll').checked);
   if(!hit||!model.parts[partIndex[hit.face.a]][3]||hit.face.normal.y<.72)return null;
   const placement=clearStart(model,xyz,hit.point,forward);
   if(!placement)return null;
@@ -939,8 +971,10 @@ function aimGate(index){
 const buggy=chaseCar();
 scene.add(buggy);buggy.visible=false;
 function poseShoppers(){
+  if(model.nativePeople){people?.update(crowd?.actors);return}
   for(const geo of [geometry,surfaces?.mesh.geometry]){
     if(!geo)continue;
+    geo.attributes.position.clearUpdateRanges();
     geo.attributes.position.array=crowd?crowd.pose:xyz;
     geo.attributes.position.needsUpdate=true;
   }
@@ -987,7 +1021,7 @@ $('ride').onclick=()=>{
   if(riding){stopRide();return}
   if(!model?.demo||busy||course.getLength()<1)return;
   stopRide();finish();keys.clear();hierarchy.clear();selectTool('scene');
-  probe=suspension(cityCollision(model,xyz));floorY=marker(model.route[0])[1]-.08;
+  probe=suspension(cityCollision(model,xyz,model.nativePeople?shoppers(model,xyz):null));floorY=marker(model.route[0])[1]-.08;
   riding=true;distance=0;route.visible=false;
   $('ride').textContent='Stop preview';$('rideProgress').hidden=false;
 };
@@ -1022,7 +1056,14 @@ function frame(time){
   const dt=clamp((time-last)/1000,0,.06);last=time;
   if(!model||busy)return;
   if(riding)ride(dt);
-  else if(!car&&!hot && !keys.size && !drag && time-mapTime<66)return;
+  else if(!car&&!hot&&!keys.size&&!drag){
+    // Moving the pointer alone only changes the HTML tooltip.
+    if(hover&&inside)pick();
+    hover=false;
+    if(mapTime>=0&&time-mapTime>70){drawMap();mapTime=-1}
+    return;
+  }
+  hover=false;
   const speed=dt*((keys.has('ShiftLeft')||keys.has('ShiftRight'))?30:8);
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
   if(car){
@@ -1048,9 +1089,12 @@ function frame(time){
   else if(hot){trackBrush(inside&&!drag?pick():null);hot=false}
   if(tool==='objects')positionPins();
   handles.draw();
-  if(time-mapTime>70){drawMap();mapTime=time}
+  if(mapTime<0||time-mapTime>70){drawMap();mapTime=time}
   if(model.shortcuts)scene.fog.density=camera.position.y>50 ? .001 : .005;
   sky.position.copy(camera.position);
+  // The sun sees a different frustum. Include every caster when the static
+  // shadow map is refreshed. Ordinary frames only submit camera-visible parts.
+  if(surfaces?.mesh.visible)surfaces.view.cull(camera,renderer.shadowMap.enabled&&renderer.shadowMap.needsUpdate);
   renderer.render(scene,camera);
   if(!painted){
     painted=true;

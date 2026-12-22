@@ -28,10 +28,41 @@ function road(i,lane=0){
   return {x:p.x,y:p.y,z:p.z,yaw};
 }
 
+// Sample just the road triangles. Use the closest level at the warehouse
+// crossing, even when there is a roof or another street above the wharf.
+function roadSurface(model){
+  const faces=[],a=vec(),b=vec(),c=vec(),hit=vec(),ray=new T.Ray(vec(),vec(0,-1,0));
+  function addStrip(){
+    const part=model.parts.at(-1),start=part[4]*3;
+    const box=new T.Box3().setFromArray(model.xyz.slice(part[1]*3,(part[1]+13*13)*3));
+    faces.push({start,box});
+  }
+  function sample(x,z,y,xyz=model.xyz){
+    const tri=model.triangles;
+    let best,distance=1.5;
+    ray.origin.set(x,y+distance,z);
+    for(const {start,box} of faces){
+      if(xyz===model.xyz&&(x<box.min.x||x>box.max.x||z<box.min.z||z>box.max.z))continue;
+      for(let j=start;j<start+12*12*6;j+=3){
+        a.fromArray(xyz,tri[j]*3);b.fromArray(xyz,tri[j+1]*3);c.fromArray(xyz,tri[j+2]*3);
+        if(!ray.intersectTriangle(a,b,c,false,hit))continue;
+        const d=Math.abs(y-hit.y);
+        if(d<distance){distance=d;best=hit.y}
+      }
+    }
+    return best;
+  }
+  return {sample,addStrip};
+}
+
 export function buildCanal(model,kit){
   const {section,object,at,shape,box,pole,rod,board,ball,house,treeAt,lamp,boat,
     bicycle,crate,wheel,shopper,windowPane,cap}=kit;
   model.bounds=[[-86,-4,-78],[86,32,78]];
+  const detailed=model.nativePeople;
+  const surface=roadSurface(model);
+  if(detailed)model.ground=surface.sample;
+  const height=(x,y,z)=>model.ground?.(x,z,y)??y;
   let gate=0,waypoint=0;
   route.forEach(([x,z,y],i)=>{
     const main=gates.has(i);
@@ -115,7 +146,8 @@ export function buildCanal(model,kit){
       rows.push(row);
     }
     object(label+' '+(i-start+1),0,0,0,()=>{
-      grid(rows,material,wood,material==='timber'?2.2:3.8);
+      const paved=detailed&&['tarmac','stone','pavers'].includes(material);
+      grid(rows,paved?'setts':material,wood,material==='timber'?2.2:3.8);
       for(const side of [-1,1]){
         const wall=rows.map(row=>{
           const top=row[side<0?0:12],bottom=top.clone();
@@ -125,6 +157,7 @@ export function buildCanal(model,kit){
         grid(wall,pontoon?'steel':'masonry',brick);
       }
     });
+    if(detailed)surface.addStrip();
     // Low coping runs along the outside edge, with deliberate gaps at the forks.
     if(!dirt&&!elevated&&!openEdges.has(i)){
       object('Coping '+(i+1),0,0,0,()=>{
@@ -146,7 +179,7 @@ export function buildCanal(model,kit){
             let last;
             for(let k=0;k<=4;k++){
               const s=i+k/4,{x,y,z}=road(s,side*(widthAt(s)-.29));
-              if(k>0&&k<4)pole(x,y+.51,z,.044,1.04,iron);
+              if(detailed||k>0&&k<4)pole(x,y+.51,z,.044,detailed?1.25:1.04,iron);
               if(last)for(const h of [.46,.99])
                 rod([last.x,last.y+h,last.z],[x,y+h,z],.05,iron);
               last={x,y,z};
@@ -200,6 +233,7 @@ export function buildCanal(model,kit){
   for(let i=1;i<=4;i++)for(const side of [-1,1]){
     place('Jetty piling',28+4.4*i,0,-33+i+side*1.16,0,()=>{
       pole(0,.5,0,.13,4,wood);pole(0,2.47,0,.135,.21,ivory);
+      if(detailed&&side===1)box(0,.92+1.14*i/5,-1.16,.22,.21,2.57,wood);
     });
   }
 
@@ -271,7 +305,10 @@ export function buildCanal(model,kit){
       }
     }
     box(0,7.26,0,10,1.24,9.3,brick,'masonry',2.5);
-    for(const x of [-3,0,3])pole(x,5.64,0,.37,.19,gold,cap,'glow');
+    for(const x of [-3,0,3]){
+      if(detailed)pole(x,6.17,0,.04,1.04,iron);
+      pole(x,5.64,0,.37,.19,gold,cap,'glow');
+    }
   });
   for(let i=0;i<6;i++){
     const x=i<3?-6.65+i*4.6:-21.44-(i-3)*4.6;
@@ -312,7 +349,25 @@ export function buildCanal(model,kit){
     box(0,6.29,-7.72,2.12,2.12,.12,ivory,'clock');
     for(const j of [-6,-2,2,6]){
       box(0,5,j,8.2,.28,.31,wood);
+      if(detailed)pole(0,4.85,j,.085,.22,iron);
       pole(0,4.71,j,.35,.21,gold,cap,'glow');
+    }
+  });
+  if(detailed)place('Loft trusses',-14,8.2,1.4,0,()=>{
+    for(const z of [-6,-2,2,6]){
+      for(const s of [-1,1]){
+        rod([0,8.16,z],[s*4.38,5.7,z],.17,wood);
+        rod([0,5,z],[s*2.9,6.48,z],.13,wood);
+        rod([s*4,3.17,z],[s*2.3,5,z],.11,wood);
+      }
+      pole(0,6.5,z,.15,3.1,wood);
+    }
+    box(0,8,0,.27,.25,15.2,wood);
+    for(const s of [-1,1])for(let i=-2;i<=2;i++){
+      for(let j=-1;j<=1;j++){
+        box(3.91*s,2.67+j*.73,3*i,.1,.062,2.26,iron);
+        box(3.91*s,2.67,3*i+j*.56,.1,2.89,.062,iron);
+      }
     }
   });
   for(const s of [-1,1]){
@@ -383,10 +438,13 @@ export function buildCanal(model,kit){
   stall(40.9,1,red);stall(41.55,-1,green);stall(42.4,1,'#356da1');
   for(const i of [41.21,42.01]){
     const p=road(i,-2.15),dx=Math.cos(p.yaw)*4.3,dz=-Math.sin(p.yaw)*4.3;
-    at(p.y,()=>shopper(p.x,p.z,dx,dz,i<42?green:red));
+    at(height(p.x,p.y,p.z),()=>shopper(p.x,p.z,dx,dz,i<42?green:red));
   }
   section('Roadworks');
-  place('Excavator',-62,4.74,28.7,pi*.4,()=>{
+  if(detailed)place('Excavator mound',-61.66,5.21,29.3,0,()=>{
+    box(0,-3.3,0,4.9,6.6,4.46,wood,'gravel',3.3);
+  });
+  place('Excavator',-62,detailed?5.21:4.74,28.7,pi*.4,()=>{
     for(const s of [-1,1]){
       box(s*.9,.4,0,.6,.81,3.52,iron);
       for(let j=-2;j<=2;j++)box(s*.9,.79,j*.64,.65,.1,.22,wood);
@@ -453,7 +511,8 @@ export function buildCanal(model,kit){
   section('Boats and trees');
   for(const [x,z] of [[15,10.7],[10,10],[4,9],[-6,8],[-29,11],[-40,-12],[10,-41],
     [16,-19],[4,-23],[-20,36],[2,43],[45,3],[57,-11],[32,56]]){
-    at(.58,()=>boat(x,z,number++));
+    if(detailed&&((x===-6&&z===8)||(x===-40&&z===-12)||(x===4&&z===-23)))continue;
+    at(detailed?.39:.58,()=>boat(x,z,number++));
   }
   for(const [x,z,y] of [[30,24,3.72],[30,11,3.72],[18,33,3.91],[7,17,3.91],[5,39,3.91],
     [-24,25,3.87],[-32,24,3.87],[-38,-10,1.85],[-2,-5,4],[-57,1,2.1],[-56.8,-19,2.1],
@@ -476,8 +535,14 @@ export function buildCanal(model,kit){
       for(let j=0;j<5;j++)box(0,2.85,-7+j*3,2.13,.53,2.47,wood,'gravel',2.7,.095*(j-2));
     });
   }
+  if(detailed){
+    for(const x of [-53.1,-46.9])place('Trench shoulder',x,0,38,0,()=>{
+      box(0,.61,0,2.38,4,17.92,brick,'masonry',2);
+      box(0,3.04,0,2.42,.97,17.65,wood,'gravel',2.4,.095);
+    });
+  }
   for(const [x,z] of [[-53,30],[-47,30],[-53,46],[-47,46]]){
-    place('Striped trestle',x,z===30?3.64:2.08,z,.12,()=>{
+    place('Striped trestle',x,detailed?3.525-(z-38)*Math.tan(.095):z===30?3.64:2.08,z,.12,()=>{
       for(const s of [-1,1])for(const u of [-1,1])box(s*.66,.53,.2*u,.099,1.18,.098,wood,'timber',2,.4*u);
       for(let j=-3;j<=3;j++)box(j*.27,.86,0,.27,.39,.16,j%2?red:ivory);
     });
@@ -490,6 +555,10 @@ export function buildCanal(model,kit){
     for(const s of [-1,1]){
       rod([s,4,1],[s*.38,10,9],.21,gold);
       rod([s,6.1,-.7],[s*.38,10,9],.115,iron);
+    }
+    if(detailed){
+      rod([-.51,10,9],[.51,10,9],.15,iron);
+      for(const side of [-1,1])rod([0,7.36,9],[side*.79,6.46,9],.046,iron);
     }
     rod([0,10,9],[0,6.44,9],.06,iron);
     cargo(0,9,4.77,1.72);
@@ -506,6 +575,58 @@ export function buildCanal(model,kit){
       });
     }
   }
+  if(detailed){
+    section('Market waterfront');
+    // Keep scenery beyond the road edge, leaving both routes open.
+    block('Market backstreet',-39,11,14,5,4.11,'setts');
+    terrace(-42,12,4.11,0,2);
+    block('West embankment',-78,35,10,39,4.05);
+    terrace(-74,50,4.05,pi/2,5);
+    block('North quay',-56,-41,18,8,1.34);
+    terrace(-63,-37,1.34,0,3);
+    block('Dockside',-10,-21,18,6,.45);
+    terrace(-6,-24,.45,pi,2);
+    block('Canal walk',-7,9,13,3.8,.65,'setts');
+    for(const [x,z,y] of [[-45,29.3,4.21],[-34,13,4.11],[-42,13,4.11],[-4,8,.65],
+        [-11,8,.65],[-2,-23,.45],[-18,-23,.45],[-75,31,4.05],[-57,-38,1.34]]){
+      if(x===-45)block('Elm terrace',x,z,2.1,2.2,y);
+      at(y,()=>treeAt(x,z,number++));
+    }
+    for(const [i,lane] of [[5.2,3],[8.6,-2.81],[14.5,3],[41.4,3.82],[42.6,-3.55]]){
+      const p=road(i,lane);
+      at(height(p.x,p.y,p.z),()=>bicycle(p.x,p.z,number++));
+    }
+    section('Cellar gardens');
+    for(const x of [-30.64,-26.04,-21.44,-6.65,-2.05,2.55]){
+      place('Flower boxes and shutters',x,4.3,-4.55,0,()=>{
+        for(const u of [-2,0,2])pole(u,.48,0,.045,1,iron);
+        for(const y of [.44,.94])box(0,y,0,4.6,.062,.07,iron);
+        box(.05,.4,.14,2.38,.33,.41,'#8e422c','brick',1.8);
+        for(let j=0;j<12;j++){
+          const u=j*.19-1;
+          ball(u,.6,.18,.23,'#497330',1.28);
+          ball(u,.69+.1*Math.sin(j),.36,.137,[red,gold,'#e56b89'][j%3]);
+        }
+        for(const side of [-1,1]){
+          box(side*.69,-2.7,.34,1.33,2.2,.09,green,'woodPaint',1.7);
+          for(let j=-1;j<=1;j++)box(side*.69,-2.7+j*.85,.4,1.31,.1,.09,iron);
+          rod([side*.13,-3.47,.4],[side*1.25,-2.87,.4],.058,iron);
+        }
+      });
+    }
+    section('Freight wharf');
+    for(const side of [-1,1]){
+      place('Launch supports',-14.21,.5,-29+side*1.37,0,()=>{
+        for(let k=-2;k<=2;k++)pole(k,-.76+k*.15,0,.16,2.58+.33*k,wood);
+        rod([-2.2,-.26,0],[2.12,1.11,0],.118,wood);
+      });
+      place('Barge moorings',-4,.44,-29+side*2.39,0,()=>{
+        for(const u of [-4,0,4])pole(u,.25,0,.09,.65,iron);
+        for(const u of [-2,2])for(const v of [-1,1])
+          rod([u,.12,0],[u+2*v,.46,0],.032,'#b08751');
+      });
+    }
+  }
   section('Line markers');
   boards('Barge direction',-24, .5,-26.44,-pi/2,'SPRONG',true);
   boards('Pier direction',29,1.2,-30.58,-pi/2,'STEIGER',true);
@@ -517,5 +638,46 @@ export function buildCanal(model,kit){
       box(0,.93,0,1.5,.67,.085,ivory,'chevrons',0,sign<0?pi:0);
       for(const x of [-.52,.52])box(x,.35,0,.075,.7,.08,iron);
     },pi);
+  }
+  if(detailed)seatProps(model);
+}
+
+// Fit feet independently on banked turns. Translate rigid items as a whole
+// until the lowest contact point touches the road, keeping their shape.
+function seatProps({parts,xyz,ground}){
+  function settle(first,count){
+    const end=(first+count)*3;
+    let bottom=Infinity,gap=Infinity;
+    for(let j=first*3+1;j<end;j+=3)bottom=Math.min(bottom,xyz[j]);
+    for(let j=first*3;j<end;j+=3){
+      const y=xyz[j+1];
+      if(y>bottom+.12)continue;
+      const h=ground(xyz[j],xyz[j+2],y);
+      if(h!==undefined)gap=Math.min(gap,y-h);
+    }
+    if(isFinite(gap))for(let j=first*3+1;j<end;j+=3)xyz[j]-=gap+.003;
+  }
+  for(const [name,first,num] of parts){
+    if(name==='Loose bricks'){
+      for(let j=first;j<first+num;j+=24)settle(j,24);
+    }else if(/^(Produce crate|Quay lamp|Canal bicycle|Chicane barrier|Forklift|Coffee shipment|Overturned delivery|Mooring cleat|Quay bollard)| direction$/.test(name)){
+      settle(first,num);
+    }else if(['Bend chevrons','Tulip stall','Start arch'].includes(name)){
+      // The posts are box primitives. Only lower their bottom corners.
+      const posts=name==='Start arch'?[0,5]:name==='Tulip stall'?[0,1,2,3]:[1,2];
+      for(const post of posts){
+        const start=(first+24*post)*3;
+        let bottom=Infinity;
+        for(let j=start;j<start+72;j+=3)bottom=Math.min(bottom,xyz[j+1]);
+        for(let j=start;j<start+72;j+=3){
+          if(xyz[j+1]>bottom+(name==='Tulip stall'?.65:.05))continue;
+          const h=ground(xyz[j],xyz[j+2],xyz[j+1]);
+          if(h!==undefined)xyz[j+1]=h-.008;
+        }
+      }
+      if(name==='Start arch')for(let j=(first+11*24)*3;j<(first+num)*3;j+=3){
+        xyz[j+1]+=(ground(xyz[j],xyz[j+2],4)??4)-4;
+      }
+    }
   }
 }

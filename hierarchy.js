@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id);
 const tree=$('sceneTree'), search=$('sceneSearch');
 const number=n=>n.toLocaleString('en-US');
 
-export function createHierarchy(scene,focus,commit,notice,recordRename){
+export function createHierarchy(scene,focus,commit,notice,recordRename,invalidate){
   const bounds=new T.Box3(), box=new T.Box3Helper(bounds,0xffcb58);
   box.material.depthTest=false;
   box.material.transparent=true;
@@ -127,6 +127,7 @@ export function createHierarchy(scene,focus,commit,notice,recordRename){
     selection.clear();updateSelection();render();
   }
   function visibility(){
+    invalidate();
     highlight.visible=active&&parts.length>0;
     box.visible=highlight.visible&&!$('showHandles').checked;
     $('meshTools').disabled=locked||!parts.length;
@@ -304,7 +305,7 @@ export function createHierarchy(scene,focus,commit,notice,recordRename){
     contains:id=>parts.some(p=>p[8]===id),
     get editable(){return active&&!locked&&parts.length>0},
     setActive(value){active=value;visibility()},
-    setLocked(value){locked=value;visibility()},
+    setLocked(value){if(value!==locked){locked=value;visibility()}},
     beginMove(){return snapshot()},
     transform(before,pivot,delta,angle,scale){return apply(before,delta,angle,scale,false,pivot)}
   };

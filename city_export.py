@@ -14,7 +14,7 @@ import struct
 import numpy as np
 
 from circuits import HEADER, JOURNAL, catalog, check, chunks, ensure_idle, scene
-from surfaces import CITY_MATERIALS
+from surfaces import CITY_MATERIALS, PEDESTRIANS
 from terrain import COLLISION_SHAPE, NO_COLLISION, Grid, World, commit, digest
 
 
@@ -418,6 +418,13 @@ def build_city(data, payload):
     """Build and re-read an in-memory Urban 2 scene. Never touch the installed slot."""
     check(isinstance(payload, dict) and payload.get("track") in ("City_1.sb", "City_2.sb", "City_3.sb"),
           "Expected a City example.")
+    actors = payload.get("actors")
+    if actors is not None:
+        check(isinstance(actors, list) and len(actors) <= 16, "Invalid City pedestrian list.")
+        for actor in actors:
+            check(isinstance(actor, list) and len(actor) == 5 and actor[0] in PEDESTRIANS and
+                  all(type(v) in (float, int) and -256 <= v <= 256 for v in actor[1:]),
+                  "Invalid City pedestrian.")
     groups = validate_markers(payload)
     buffers = geometry(payload)
     xyz, _, colors, tri, _ = buffers
@@ -458,6 +465,15 @@ def build_city(data, payload):
                 writer.transform(markers["Player"])
                 writer.field(0x4072, b"Car1\0")
                 writer.field(0x4074, b"\0")
+            if actors:
+                for number, (kind, *position) in enumerate(actors, 1):
+                    with writer.node("INST", f"{kind}{number}"):
+                        writer.transform(position)
+                        writer.field(0x4072, kind.encode("ascii")+b"\0")
+                        writer.field(0x4074, b"\0")
+        elif actors is not None and name in (b"Guard", b"RepairMan"):
+            # Original Urban positions fall outside the custom walkable areas.
+            continue
         elif name == b"Checkpoints":
             writer.checkpoints(groups, markers)
         elif name == b"stones":

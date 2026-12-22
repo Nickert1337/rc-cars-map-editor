@@ -15,7 +15,7 @@ from circuits import GAME, JOURNAL, ROOT, Track, activate, catalog, check, ensur
 from e2e.launch import MapFile, start_game
 from city_export import install_city
 from terrain import World, digest
-from surfaces import CITY_MATERIALS, city_materials, surface_buffer
+from surfaces import CITY_MATERIALS, city_materials, people_buffer, surface_buffer
 
 
 def open_editor(url):
@@ -175,6 +175,8 @@ def server(initial=None, *, session=None):
               "surfaces.js":ROOT/"surfaces.js", "hierarchy.js":ROOT/"hierarchy.js",
               "city.js":ROOT/"city.js", "city-art.js":ROOT/"city-art.js",
               "city-drive.js":ROOT/"city-drive.js", "canal.js":ROOT/"canal.js",
+              "view-batches.js":ROOT/"view-batches.js",
+              "mesh-index.js":ROOT/"mesh-index.js", "people.js":ROOT/"people.js",
               "handles.js":ROOT/"handles.js", "spawn.js":ROOT/"spawn.js"}
     for lib in ("three.module.min.js","three.core.min.js"):
         assets[lib] = ROOT/"node_modules"/"three"/"build"/lib
@@ -214,6 +216,9 @@ def server(initial=None, *, session=None):
                     mime = "text/javascript" if name else "text/html"
                 elif name=="catalog":
                     body=json.dumps(dict(maps=list(maps),initial=initial,materials=CITY_MATERIALS)).encode()
+                elif name=="city-people":
+                    mime="application/octet-stream"
+                    body=people_buffer()
                 elif name=="city-materials":
                     mime="application/octet-stream"
                     body=city_materials()

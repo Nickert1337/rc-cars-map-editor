@@ -4,7 +4,7 @@ import struct
 import subprocess
 import numpy as np
 
-from circuits import GAME, ROOT, check, chunks, scene
+from circuits import DB, GAME, ROOT, check, chunks, scene
 from terrain import array, faces
 
 
@@ -131,4 +131,42 @@ def surface_buffer(data):
         w,h,pixels=rgba(buf)
         output.extend(struct.pack("<III",idx,w,h))
         output.extend(pixels)
+    return output
+
+
+PEDESTRIANS = ("Man", "Woman")
+
+
+def people_buffer():
+    """Read the two civilian previews on demand. No model data goes into City files."""
+    data = (DB / "people.sb").read_bytes()
+    model = None
+    textures, meshes = {}, {}
+    for _, kind, name, fields in scene(data):
+        if kind == "MODL":
+            model = name
+        if model not in PEDESTRIANS:
+            continue
+        if kind == "GLTX":
+            slot = int(array(data, fields, 0x3408, "<u4")[1])
+            textures[model, slot] = name
+        if kind == "MESH" and 0x7411 in fields and 0x0617 in fields:
+            vertices = array(data, fields, 0x7411, skip=4).reshape(-1, 3)
+            transform = array(data, fields, 0x540b)
+            check(np.allclose(transform[4:], [1, 1, 1, 0, 0, 0]))
+            tri = np.array([face for face, _, _ in faces(data, fields)])
+            ids, uv = layers(data, fields)
+            slot = int(ids[0, 0])
+            check(np.all(ids[:, 0] == slot) and slot in (0, 1))
+            meshes[model, slot] = vertices[tri] + transform[1:4], uv[:, 0]
+    images = dict(native_images(list(textures.values())))
+    output = bytearray()
+    for model in PEDESTRIANS:
+        for slot in (0, 1):
+            xyz, uv = meshes[model, slot]
+            w, h, pixels = rgba(images[textures[model, slot]])
+            output.extend(struct.pack("<III", xyz.size // 3, w, h))
+            output.extend(xyz.tobytes())
+            output.extend(uv.tobytes())
+            output.extend(pixels)
     return output

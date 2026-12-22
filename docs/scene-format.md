@@ -49,6 +49,14 @@ Layout 3 adds a jump, two market counters, a bike shop and shoppers. The lap cam
 
 [Canal Loop layout 4](../canal.js) uses a closed 3D spline through 56 controls. Each control stores X, Z, road elevation and half-width. The generator samples cross sections along the spline and joins them into editable road, coping and wall meshes. The lower wharf and warehouse floor are separate surfaces at the same horizontal location. Three physical shortcuts bypass waypoints while preserving gate order. The minimap hints and practice starts are fixed to the generated layout. A terrain edit does not move them.
 
+Canal Loop layout 5 and the other two City layout 4 examples use installed civilian actors. [The preview loader](../surfaces.py) resolves the two model-local material tables in `people.sb` and reads the bind transforms and UVs in memory. [The viewer](../people.js) animates the small figure buffers independently of the track. Only the actor identifier, position and heading go into an exported `INST` record. Stock Urban 2 guard and mechanic placements are omitted for these layouts. Preview movement and bounds do not define native AI behavior.
+
+The Canal Loop generator samples the nearest road level below or above a proposed support. It moves rigid props as a unit and fits each foot of a stall or sign independently. Intentional suspended loads are attached to the crane and warehouse hoists.
+
+[The mesh index](../mesh-index.js) rejects parts outside the picking ray using per-part bounding boxes. Moving or undoing a part refits its box. City geometry uses disjoint vertex ranges, so the editor can recompute and upload normals for just those ranges. The renderer reuses static shadows while dragging and stops drawing when idle. Hovering in Scene mode updates the tooltip without a new WebGL frame.
+
+[Textured view batches](../view-batches.js) use the same boxes to reject parts outside the camera frustum. Each material has a fixed index range. Only materials whose visible parts changed need their ranges repacked. The original vertex, UV and face order stay intact for selection, collision and export. The shadow pass includes off-camera casters. Stock tracks also reuse the material ranges to refresh UV seam duplicates during edits.
+
 The editor times simulated seconds and checks gates in sequence with a 1.9-unit horizontal radius and a 1.3-unit height tolerance. The headless browser drives the main route and a line using all three shortcuts with the same vehicle integrator, steering toward a point ahead of the car. It checks that both laps finish and that the shortcut lap is faster. These times describe the preview physics only.
 
 ## City export

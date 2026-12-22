@@ -58,6 +58,25 @@ export function cityCollision(model,xyz,crowd=null){
 // Use a separate pose buffer so animated legs and moving collision boxes
 // never change a project or an exported mesh.
 export function shoppers(model,xyz){
+  if(model.nativePeople){
+    const actors=model.shoppers.map((a,i)=>{
+      const home=new T.Box3(vec(a.x-.22,a.y,a.z-.22),vec(a.x+.22,a.y+1.85,a.z+.22));
+      return {...a,name:'Shopper '+(i+1),home,bounds:home.clone()};
+    });
+    let time=0;
+    function walk(dt){
+      time+=dt;
+      actors.forEach((a,i)=>{
+        const start=model.shoppers[i],phase=time*(.94+.08*i),t=.5-.5*Math.cos(phase);
+        a.x=start.x+a.dx*t;a.z=start.z+a.dz*t;
+        a.y=model.ground?.(a.x,a.z,start.y,xyz)??start.y;
+        a.back=Math.sin(phase)<0;
+        a.stride=Math.sin(time*10)*Math.sin(phase);
+        a.bounds.copy(a.home).translate(vec(a.dx*t,a.y-start.y,a.dz*t));
+      });
+    }
+    return {actors,names:new Set(),walk};
+  }
   const pose=new Float32Array(xyz);
   const actors=model.shoppers.map(actor=>{
     const [name,start,count]=model.parts[actor.part];

@@ -17,18 +17,22 @@ const trim=['#19534e','#763f31','#27465a','#395149','#2c465c','#92382e'];
 export function exportCity(model,xyz,changes={}){
   const {track,triangles,parts,palette,materials,uv,colors,route,stock}=model;
   return {track,xyz:Array.from(xyz),triangles,parts,palette,materials,uv,colors,
-    markers:{...model.markers,...changes},route,stock};
+    markers:{...model.markers,...changes},route,stock,
+    actors:model.nativePeople?model.shoppers.map(({kind,x,y,z,dx,dz})=>
+      [kind,x,y,z,T.MathUtils.radToDeg(Math.atan2(dx,dz))]):undefined};
 }
 
 // Each object has one contiguous range in the editable position buffer.
 // The local Z axis points out of the front of a facade or market stall.
 export function makeCity(key,source){
   const canal=key==='City_1',market=key==='City_2',night=key==='City_3';
+  const current=key+'-layout-'+(canal?5:4);
+  const nativePeople=!source||source===current;
   const legacy=source===key+'-layout-1';
   const stunts=!legacy&&source!==key+'-layout-2';
   const rand=randomStream(302);
   const title=examples[key];
-  const model={demo:title,night,track:key+'.sb',source:key+'-layout-'+(legacy?1:stunts?3:2),
+  const model={demo:title,night,nativePeople,track:key+'.sb',source:nativePeople?current:key+'-layout-'+(legacy?1:stunts?3:2),
     shoppers:[],
     tree:[[title,-1]],parts:[],xyz:[],triangles:[],materials:[],palette:[],uv:[],colors:[],
     types:{},markers:{},route:[],bounds:[[-32,-4,-40],[32,30,40]]};
@@ -64,7 +68,8 @@ export function makeCity(key,source){
       else if(tint==='#674530'||tint==='#77503b')texture='timber';
       else if(Math.max(w,h,d)>1.2)texture='plaster';
     }
-    if(texture==='canopy')color.set('#e8deab').multiplyScalar(1.65);
+    if(texture==='setts')color.set('#fff7ed');
+    else if(texture==='canopy')color.set('#e8deab').multiplyScalar(1.65);
     else if(['tarmac','gravel','wet','stone','water','tiles','masonry','concrete','redPaint','bluePaint','rust'].includes(texture))
       color.set('#fff7e7');
     else if(texture==='brick')color.lerp(new T.Color('#f6d2b5'),.34).multiplyScalar(1.75);
@@ -356,8 +361,8 @@ export function makeCity(key,source){
     });
   }
 
-  if(canal&&(!source||source==='City_1-layout-4')){
-    model.source='City_1-layout-4';
+  if(canal&&(nativePeople||source==='City_1-layout-4')){
+    model.source=source||current;
     buildCanal(model,{section,object,at,shape,box,pole,rod,board,ball,house,treeAt,lamp,boat,
       bicycle,crate,wheel,shopper,windowPane,cap});
     model.stock=palette.map(stockName);
@@ -577,6 +582,11 @@ export function makeCity(key,source){
     });
   }
   function shopper(x,z,dx,dz,coat){
+    if(nativePeople){
+      model.shoppers.push({kind:model.shoppers.length%2?'Man':'Woman',x,y:elevation,z,dx,dz});
+      return;
+    }
+    // Preserve vertex offsets for saved projects made with the original figures.
     const actor={part:parts.length,dx,dz,legs:[]};
     model.shoppers.push(actor);
     object('Shopper '+model.shoppers.length,x,z,Math.atan2(dx,dz),()=>{

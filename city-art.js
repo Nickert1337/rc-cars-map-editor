@@ -1,3 +1,4 @@
+import {refreshParts} from './mesh-index.js';
 import * as T from './three.module.min.js';
 
 const installed={
@@ -9,6 +10,7 @@ const installed={
 };
 
 export function stockName(name){
+  if(name==='setts')return 'floor_2';
   return installed[name]||({window:'window',lit:'window',chevrons:'border',stripe:'wood_red',
     glow:'wood_wight',clock:'metall'}[name]||'wood_board');
 }
@@ -51,7 +53,19 @@ function paint(name,night){
       rect(x+1,y+2,2,h-4,'#22170722');
     }
   }
-  if(name==='pavers'||name==='wet'){
+  if(name==='setts'){
+    // Offset courses, chipped edges and a mixture of fired clay and granite.
+    rect(0,0,512,512,'#665646');
+    const stone=['#977767','#9c7564','#b78e73','#a5745e','#968379','#b9937d','#aa826b'];
+    for(let j=0;j<32;j++)for(let i=-1;i<16;i++){
+      const x=i*32+(j%2)*16,y=j*16;
+      g.beginPath();g.roundRect(x+.55,y+.65,30.9,14.8,1+rand()*2);
+      g.fillStyle=stone[Math.floor(rand()*stone.length)];g.fill();
+      rect(x+2,y+2,27,1,'#ffecbd67');rect(x+2,y+13,28,2,'#38252647');
+      for(let k=0;k<12;k++)rect(x+rand()*29,y+rand()*13,1+rand()*6,1+rand()*4,
+        k%2?'#361f1715':'#ffdba526');
+    }
+  }else if(name==='pavers'||name==='wet'){
     bricks(32,16,true);
     if(name==='wet'){
       for(let i=0;i<1800;i++)rect(rand()*512,rand()*512,rand()*13,1,'#bde6ff59');
@@ -192,6 +206,16 @@ export async function citySurfaces(model,xyz,names){
     const Type=bright?T.MeshBasicMaterial:T.MeshLambertMaterial;
     const mat=new Type({side:T.DoubleSide,vertexColors:true,map:maps.get(name)||null});
     if(name==='canopy')mat.alphaTest=.44;
+    if(model.shortcuts&&model.nativePeople&&name==='water'){
+      mat.onBeforeCompile=shader=>{
+        shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+          float ripple = texture2D(map,vMapUv*vec2(.38,1.3)).g-.5;
+          float sky = pow(1.-abs(normalize(vViewPosition).y),3.);
+          outgoingLight = mix(vec3(.019,.085,.078),outgoingLight,.24)
+                        + vec3(.24,.31,.36)*sky*(.9+ripple);
+          #include <opaque_fragment>`);
+      };
+    }
     if(name==='wet')mat.onBeforeCompile=shader=>wetStone(shader,model.source.endsWith('-1')?10.4:-1.1);
     mat.userData.solid=Boolean(key&1);
     index.set(indices,cursor);
@@ -207,9 +231,8 @@ export async function citySurfaces(model,xyz,names){
   mesh.castShadow=mesh.receiveShadow=true;
   mesh.frustumCulled=false;
   return {mesh,total:maps.size,expected:maps.size,stock:gameMaps.size,
-    refresh(){
-      geom.attributes.position.needsUpdate=true;
-      geom.computeVertexNormals();
+    refresh(changed){
+      refreshParts(geom,model,changed);
     },
     update(solid){
       for(const mat of materials)mat.visible=!solid||mat.userData.solid;
