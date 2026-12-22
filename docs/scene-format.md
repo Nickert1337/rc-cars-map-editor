@@ -63,6 +63,8 @@ The [original atlas](../art/README.md) supplies four 512 × 512 materials. The e
 
 Canal Loop layout 7 samples 24 intervals along each of the 56 strips and 12 across. The surface adds camber, localized ridges, drainage channels and ruts with a fade at the edges. Markers and practice starts sample the nearest road level. A height probe uses each edited strip's bounding box to exclude distant triangles when moving the pedestrians. The preview treats gentle connected road faces as ground while keeping walls, props and upper decks in the collision test. The export writes all solid road faces to the game collision grid.
 
+Canal Loop layout 8 fits the run-up, barge exit and eastern pier to the banks. At each shore, 17 samples trace the boundary of the road triangles. Each deck extends 0.028 units into the bank, with a 0.007-unit height allowance under the metal sill. The final curved surface, fascia and supporting beams are solid editable geometry. The loading quay sits between the crane and the setback houses. Each terrace varies gable profile, height, windows and ground floor by address. Projects saved with layout 7 retain the previous meshes and vertex indices.
+
 The editor times simulated seconds and checks gates in sequence with a 1.9-unit horizontal radius and a 1.3-unit height tolerance. The headless browser drives the main route and a line using all three shortcuts with the same vehicle integrator, steering toward a point ahead of the car. It checks that both laps finish and that the shortcut lap is faster. These times describe the preview physics only.
 
 ## City export

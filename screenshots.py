@@ -207,6 +207,29 @@ def exercise_city(page, ready, capture):
           // Check the actual road surface, including both inside edges of each turn.
           const previous=makeCity(key,'City_1-layout-6');
           if(previous.xyz.length!==300538*3||previous.relief)results.push('Canal layout 6 changed');
+          const relief=makeCity(key,'City_1-layout-7');
+          if(relief.xyz.length!==315610*3||!relief.relief||relief.waterfront)results.push('Canal layout 7 changed');
+          const boxes=m.parts.map(([name,first,num])=>[name,
+            new T.Box3().setFromArray(m.xyz.slice(3*first,3*(first+num)))]);
+          const houses=boxes.filter(([n])=>n.startsWith('Canal house'));
+          for(const [name,box] of boxes){
+            if(!/^(Harbour crane|Houseboat|Quay lamp|Elm )/.test(name))continue;
+            // Keep the trunk clear of the building. A canopy may overhang the pavement.
+            if(name.startsWith('Elm ')){
+              const first=m.parts.find(part=>part[0]===name)[1];
+              box.setFromArray(m.xyz.slice(3*first,3*(first+52)));
+            }
+            for(const [house,wall] of houses)if(box.intersectsBox(wall))
+              results.push(['Facade overlap',name,house]);
+          }
+          for(const [name,ends] of [['Run-up',[0]],['Hinged linkspan',[12]],['Timber pier',[0,12]]]){
+            const first=m.parts.find(part=>part[0]===name)[1];
+            for(const end of ends)for(let i=0;i<17;i++){
+              const v=(first+end*17+i)*3,[x,y,z]=m.xyz.slice(v,v+3);
+              const h=m.ground(x,z,y);
+              if(h===undefined||Math.abs(y-h)>.012)results.push(['Quay seam',name,i]);
+            }
+          }
           for(const [name,start] of m.starts){
             const car=driver(m,m.xyz,start),point=car.spawn();
             if(!point||Math.abs(point[1]-.48-car.position.y)>.001||
@@ -394,6 +417,15 @@ def exercise_city(page, ready, capture):
         assert page.evaluate("""() => document.querySelector('#game').getBoundingClientRect().bottom
             < document.querySelector('#viewButtons').getBoundingClientRect().top""")
         capture("city-" + str(i))
+        if i == 1:
+            for view, eye, target in [
+                ("jump", [-31, 9.5, -28], [-10, 4.1, -30]),
+                ("crane", [-19, 7, -26], [-7, 6, -37]),
+                ("frontage", [30, 5, -30], [46, 5, -35]),
+            ]:
+                page.evaluate("args => window.reviewCamera(...args)", [eye, target])
+                capture("canal-" + view)
+            page.evaluate("window.reviewCamera([13,17,14],[-14,4,0])")
         with page.expect_response("**/quick-city") as quick:
             page.click("#cityQuick")
         data = quick.value.request.post_data_json
@@ -476,6 +508,16 @@ def exercise(page, url):
     page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
     page.on("dialog", lambda dialog: dialog.accept())
     page.set_default_timeout(30000)
+    # Fixed camera views belong only to the headless screenshot session.
+    camera = """
+    window.reviewCamera=(eye,target)=>{
+      camera.position.fromArray(eye);
+      camera.lookAt(...target);
+      hot=true;
+    };
+    """
+    page.route("**/world.js", lambda route: route.fulfill(
+        content_type="text/javascript", body=(ROOT / "world.js").read_text(encoding="utf-8") + camera))
     page.goto(url)
 
     def ready(name):

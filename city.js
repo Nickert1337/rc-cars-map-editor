@@ -45,15 +45,16 @@ export function exportCity(model,xyz,changes={}){
 // The local Z axis points out of the front of a facade or market stall.
 export function makeCity(key,source){
   const canal=key==='City_1',market=key==='City_2',night=key==='City_3';
-  const current=key+'-layout-'+(canal?7:4);
-  const relief=canal&&(!source||source===current);
+  const current=key+'-layout-'+(canal?8:4);
+  const waterfront=canal&&(!source||source===current);
+  const relief=waterfront||canal&&source==='City_1-layout-7';
   const district=relief||canal&&source==='City_1-layout-6';
   const nativePeople=district||!source||source===current||canal&&source==='City_1-layout-5';
   const legacy=source===key+'-layout-1';
   const stunts=!legacy&&source!==key+'-layout-2';
   const rand=randomStream(302);
   const title=examples[key];
-  const model={demo:title,night,nativePeople,district,relief,track:key+'.sb',source:nativePeople?current:key+'-layout-'+(legacy?1:stunts?3:2),
+  const model={demo:title,night,nativePeople,district,relief,waterfront,track:key+'.sb',source:nativePeople?current:key+'-layout-'+(legacy?1:stunts?3:2),
     shoppers:[],
     tree:[[title,-1]],parts:[],xyz:[],triangles:[],materials:[],palette:[],uv:[],colors:[],
     types:{},markers:{},route:[],bounds:[[-32,-4,-40],[32,30,40]]};
@@ -89,7 +90,12 @@ export function makeCity(key,source){
       else if(tint==='#674530'||tint==='#77503b')texture='timber';
       else if(Math.max(w,h,d)>1.2)texture='plaster';
     }
-    if(district&&texture==='brick')color.lerp(new T.Color('#fff5ed'),.52).multiplyScalar(1.38);
+    if(waterfront&&tint===gold&&texture!=='glow'){
+      texture='steel';color.set('#f5ab36').multiplyScalar(3.2);
+    }else if(waterfront&&texture==='brick'&&tint!=='#a64c32')color.multiplyScalar(2.35);
+    else if(waterfront&&texture==='tiles')color.multiplyScalar(2.1);
+    else if(waterfront&&texture==='woodPaint')color.multiplyScalar(1.4);
+    else if(district&&texture==='brick')color.lerp(new T.Color('#fff5ed'),.52).multiplyScalar(1.38);
     else if(district&&(texture==='timber'||texture==='wood'))color.set('#e5d7c6');
     else if(texture==='setts')color.set('#fff7ed');
     else if(texture==='canopy')color.set('#e8deab').multiplyScalar(1.65);
@@ -140,7 +146,124 @@ export function makeCity(key,source){
     box(x,y,z,w,h,.1,'white',lit?'lit':'window');
     box(x,y-h/2,z+.025,w+.16,.095,.23,cream);
   }
+  // A terrace keeps its party walls aligned. Its skyline, window rhythm
+  // and street frontage vary independently from one address to the next.
+  function canalHouse(index){
+    const kind=(index*3+Math.floor(index/7))%5;
+    const warehouse=kind===1;
+    const h=[9.4,11.8,10.5,13.2,9.85,12.3,10.9][index%7];
+    const finish=[['brick','#cd9479'],['brick','#754542'],['plaster','#fff2cf'],
+      ['brick','#ad6248'],['plaster','#69908a'],['brick','#835e58'],
+      ['plaster','#dac2a0'],['brick','#dca687']][(index*3+Math.floor(index/5))%8];
+    const [wall,paint]=warehouse?['brick','#76443a']:finish;
+    const accent=trim[(index*5+kind)%trim.length],stone='#dfd5ba';
+    const timber=warehouse?'#174b44':accent;
+    const rise=kind===4?0:kind===3?2.45:2.86;
+    const beam=(x,y,u,v,z,w,d,tint)=>{
+      const rot=new T.Quaternion().setFromAxisAngle(vector(0,0,1),Math.atan2(v-y,u-x));
+      shape(cube,(x+u)/2,(y+v)/2,z,Math.hypot(u-x,v-y)+.045,w,d,tint,'ivory',rot);
+    };
+    box(0,h/2,-3,6.42,h,6,paint,wall,2.38);
+    box(0,.35,.04,6.41,.7,.2,stone,'masonry',2.4);
+    box(0,3.15,.095,6.45,.21,.33,stone);
+    box(0,h-.08,.07,6.43,.2,.29,cream);
+    for(const s of [-1,1])box(s*3.1,h/2,.095,.089,h,.1,iron);
+    if(rise){
+      const slope=Math.atan2(rise,3.19);
+      for(const s of [-1,1]){
+        const rot=new T.Quaternion().setFromAxisAngle(vector(0,0,1),-s*slope);
+        shape(cube,s*1.595,h+rise/2,-3.02,Math.hypot(3.19,rise),.17,5.97,
+          index%3?'#a75238':'#4a515b','tiles',rot,2.1);
+      }
+      // The gable closes both ends of the roof. Profiles trace half the
+      // parapet from the eaves to the ridge, including the stone coping.
+      const peak=[[3.2,0],[.04,rise]];
+      const profile=[
+        [[3.2,0],[3.2,.64],[2.65,.64],[2.65,1.31],[2,1.31],[2,1.97],[1.3,1.97],[1.3,2.65],[.74,2.65],[.74,3.29],[.04,3.29]],
+        peak,
+        [[3.2,0],[3.2,.47],[2.66,.56],[2.1,1.1],[1.5,1.91],[1.39,3.15],[.04,3.15]],
+        [[3.2,0],[3.15,.36],[2.31,.81],[1.85,1.57],[1.55,2.51],[.89,2.94],[.04,3.08]]
+      ][kind];
+      function panel(path,z){
+        const geometry=new T.BufferGeometry(),verts=[],uv=[],faces=[];
+        for(const [x,y] of path)for(const s of [-1,1]){
+          const j=verts.length/3;
+          verts.push(s*x,h+y,z);uv.push(s*x/2.38,(h+y)/2.38);
+          if(j%2&&j>=3&&path[(j-1)/2-1][1]!==y)faces.push(j-3,j-2,j-1,j-1,j-2,j);
+        }
+        geometry.setAttribute('position',new T.Float32BufferAttribute(verts,3));
+        geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+        geometry.setIndex(faces);geometry.computeVertexNormals();
+        shape(geometry,0,0,0,1,1,1,paint,wall);geometry.dispose();
+      }
+      panel(profile,.011);panel(peak,-6);
+      for(let j=1;j<profile.length;j++){
+        const [x,y]=profile[j-1],[u,v]=profile[j];
+        for(const s of [-1,1])beam(s*x,h+y,s*u,h+v,.025,.15,.29,cream);
+      }
+      if(kind===2)box(0,h+3.26,0,3.1,.19,.39,stone);
+      windowPane(0,h+.84,.089,.9,1.21,false);
+      box(0,h+1.79,.65,.14,.16,1.4,iron);
+      rod([0,h+1.32,.16],[0,h+1.78,1.11],.05,iron);
+    }else{
+      box(0,h+.11,-3,6.44,.27,6.2,iron);
+      box(0,h+.36,.08,6.43,.24,.52,cream);
+      for(let j=-5;j<=5;j++)box(j*.55,h+.14,.22,.21,.26,.33,stone);
+    }
+    const flue=h+rise*.47;
+    box(1.91,flue+.5,-3.87,.65,2.18,.74,paint,wall,2.4);
+    box(1.91,flue+1.63,-3.87,.82,.16,.87,stone);
+    const floors=h>11?3:2,spacing=(h-3.24)/floors;
+    const pair=!warehouse&&index%3===0;
+    for(let j=0;j<floors;j++){
+      const y=3.24+(j+.5)*spacing;
+      for(const x of pair?[-1.42,1.42]:[-2,0,2]){
+        if(warehouse&&x===0){
+          box(0,y,.09,1.68,spacing*.86,.14,timber,'woodPaint',1.8);
+          box(0,y,.18,.065,spacing*.86,.075,iron);
+          for(const s of [-1,1])box(0,y+s*spacing*.31,.18,1.72,.09,.08,iron);
+          box(0,y-spacing*.43,.21,1.93,.12,.58,stone);
+        }else{
+          const width=pair?1.52:warehouse?.92:1.2;
+          const height=spacing*(warehouse?.54:.69);
+          windowPane(x,y,.084,width,height,false);
+          box(x,y+height/2,.107,width+.18,.115,.22,cream);
+          if(pair||kind===2&&j===0)for(const s of [-1,1])
+            box(x+s*(width/2+.24),y,.096,.37,height,.12,accent,'woodPaint',1.4);
+        }
+      }
+    }
+    if(warehouse){
+      for(const s of [-1,1]){
+        box(s*.97,1.44,.16,1.91,2.89,.16,timber,'woodPaint',2);
+        for(const y of [.39,2.43])box(s*.97,y,.275,1.86,.13,.09,iron);
+        windowPane(s*2.52,1.82,.16,.79,1.14,false);
+      }
+      board('PAKHUIS',0,3.15,.32,3.71,.56,'#24413e');
+      return;
+    }
+    const dir=index%2?1:-1;
+    const door=dir*1.98;
+    box(door,1.4,.15,1.61,2.8,.2,cream);
+    box(door,1.34,.27,1.32,2.69,.13,accent,'woodPaint',2);
+    windowPane(door,1.94,.37,.87,.96,false);
+    box(door,.095,.42,1.84,.19,.81,stone,'stone',2);
+    const shop=kind===0||kind===4;
+    if(shop){
+      windowPane(-dir*.91,1.48,.2,3.59,2.04,false);
+      board(names[index%names.length],-dir*.91,2.83,.29,4.27,.59,accent);
+      box(-dir*.91,2.38,.83,4.01,.094,1.38,cream,index%2?'stripe':'woodPaint',0,.32);
+      box(-dir*.91,2.09,1.46,4.03,.22,.083,accent);
+    }else{
+      for(const x of [-1.97,0]){
+        windowPane(x*dir,1.71,.13,1.38,1.99,false);
+        box(x*dir,.69,.32,1.48,.26,.43,timber,'woodPaint',1.8);
+        for(let j=-2;j<=2;j++)ball(x*dir+j*.26,.91,.32,.182,j%2?'#376439':'#c53c3c');
+      }
+    }
+  }
   function house(i){
+    if(waterfront)return canalHouse(i);
     const h=10+i%3*1.35,paint=walls[i%walls.length],accent=trim[i%trim.length];
     const kind=i%4;
     box(0,h/2,-3,6.42,h,6,paint,'brick',2.45);
@@ -251,8 +374,8 @@ export function makeCity(key,source){
     });
   }
 
-  function boat(x,z,i){
-    object('Houseboat '+i,x,z,0,()=>{
+  function boat(x,z,i,yaw=0){
+    object('Houseboat '+i,x,z,yaw,()=>{
       box(0,-1.03,0,2.38,.75,7.36,iron);
       box(0,-.71,0,2.47,.16,7.48,red);
       box(0,-.54,0,2.46,.17,7.43,wood,'wood',1.8);

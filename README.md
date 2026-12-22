@@ -51,7 +51,11 @@ Open **Amsterdam · Examples** in the circuit list. The [City generator](city.js
 
 ![The warehouse crossing above the low wharf in Canal Loop](docs/screenshots/city-1.png)
 
-Layout 7 adds uneven cobbles, drainage channels, staggered rises, banked turns and dirt ruts to the road mesh. Both the exported collision geometry and the editor use the new surface. The [Canal material atlas](art/README.md) supplies paving, brick, oak and stone. Open City 1 from the track list for the current layout. Existing projects keep their layout and vertex numbering.
+Layout 8 fits the wooden approaches to the curved quay. The [dockside crane](docs/screenshots/canal-crane.png) stands on its own loading apron across from the barge. The [eastern pier](docs/screenshots/canal-frontage.png) leads towards a row of stepped gables, warehouses, shops and shuttered homes. Older projects retain their saved geometry. Select City 1 from the circuit list to load the latest version.
+
+![Barge jump between the loading quay and canal houses](docs/screenshots/canal-jump.png)
+
+The road has uneven cobbles, drainage channels, staggered rises, banked turns and dirt ruts. Both the exported collision geometry and the editor use the new surface. The [Canal material atlas](art/README.md) supplies paving, brick, oak and stone.
 
 **Drive in RC Cars** launches the installed game at Player. Read [Driving controls](#driving-controls) before starting a race. For an in-browser lap, select **Editor preview** and **Drive in editor**. The prototype follows a 590-unit route through 11 gates with about eight units of elevation change. The clock starts at the first gate. The white ring on the minimap marks the next gate. Return through the start after gate 11 to record a lap. Press **Backspace** to recover at the last gate with the clock running, **R** to restart or **Esc** to fly again.
 
