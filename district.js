@@ -1,6 +1,7 @@
 import * as T from './three.module.min.js';
 import {roadSurface,scaleDistrict} from './canal.js';
 import {buildFishMarket} from './fish-market.js';
+import {buildLand} from './city-land.js';
 import {objectHeight} from './street-props.js';
 
 // Layout 13. Plan coordinates are X, Z, level and half width before the
@@ -136,6 +137,18 @@ function profile(s,lane){
   const dirt=ramp(35,43)+ramp(58,63);
   const bumps=.12*Math.sin(s*8+lane*.96)+.08*Math.sin(4.3*s-1.6*lane);
   return p.y+rough*(ripple-.112*lane*turn-.006*lane*lane)+dirt*bumps;
+}
+
+// The seven beds share a tapered cup with a recessed centre.
+function tulipCup(){
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute([
+    0,-.7,0, -.77,.43,-.77, .77,.55,-.77, .77,.43,.77, -.77,.55,.77, 0,.27,0
+  ],3));
+  g.setAttribute('uv',new T.Float32BufferAttribute([.5,.5,0,0,1,0,1,1,0,1,.5,.5],2));
+  g.setIndex([0,1,2,0,2,3,0,3,4,0,4,1,5,2,1,5,3,2,5,4,3,5,1,4]);
+  g.computeVertexNormals();
+  return g;
 }
 
 export function buildDistrict(model,kit){
@@ -611,12 +624,15 @@ export function buildDistrict(model,kit){
     });
   }
 
+  const land=kit.parks?buildLand(model,kit):null;
   section('Port of Amsterdam');
   // The straight line crosses open water twice. Each deck ends in a
   // separate raised lip. Leave the water non-solid below missed jumps.
-  place('Canal water',0,-5.45,0,0,()=>box(0,0,0,204,.05,178,white,'water',5),false);
-  place('Harbour water',41,.12,45,0,()=>box(0,0,0,117,.065,76,white,'water',5),false);
-  place('Dock basin',64,.05,-12,0,()=>box(0,0,0,72,.067,39,white,'water',5),false);
+  if(!land){
+    place('Canal water',0,-5.45,0,0,()=>box(0,0,0,204,.05,178,white,'water',5),false);
+    place('Harbour water',41,.12,45,0,()=>box(0,0,0,117,.065,76,white,'water',5),false);
+    place('Dock basin',64,.05,-12,0,()=>box(0,0,0,72,.067,39,white,'water',5),false);
+  }
   for(const [x,z,i,a] of [[42.36,58,1,1.42],[33,39.6,2,.11],[66,51,3,.67],[76,-13,4,1.42],[77,38,5,1.18],[4,32,6,.83]]){
     at(.96,()=>boat(x,z,i,a));
   }
@@ -665,7 +681,7 @@ export function buildDistrict(model,kit){
         box(0,-(y+6)/2,-3,6.44,y+6,6,brick,'masonry',2.6);
         box(0,-.14,.86,6.45,.28,1.76,white,'masonry',1.6);
         house(index);
-        if([13,18,23,-31].includes(z)){
+        if([13,18,23,-31].includes(z)||land&&[33,37,5,46,-8,66].includes(z)){
           for(const y of [2.4,5.54,8.48])for(const x of [-1.4,1.4])
             windowPane(x,y,-6.11,1.21,1.85,false);
           box(0,.35,-6.09,6.42,.71,.21,brick,'masonry',2.2);
@@ -749,18 +765,22 @@ export function buildDistrict(model,kit){
     rod([0,13.3,0],[0,13.3,4.74],.42,red);
     for(const y of [3.7,7.3,12.34])windowPane(0,y,y<5?4.08:3.34,1.24,2.1,true);
   });
+  const bloom=land?tulipCup():null;
   for(const [x,z] of [[-17,-61],[8,-59],[31,-77],[20,-37],[-5,-33],[33,-15],[69,15]]){
-    place('Tulip beds',x,1.21,z,0,()=>{
-      box(0,-3.61,0,10,7.2,7,green,'hedge',1.72);
+    place('Tulip beds',x,land?land.pad(x,z,5,3.5):1.21,z,0,()=>{
+      box(0,-3.61,0,10,7.2,7,green,land?'timber':'hedge',1.72);
       for(let i=-2;i<=2;i++){
         box(0,.14,i*1.28,9.68,.37,1.16,green,'hedge',2.2);
         for(let j=-10;j<=10;j++){
           const tint=[red,gold,'#e778aa',cream,'#f3522e'][i+2];
-          ball(j*.45,.47+Math.sin(j)*.077,i*1.28+.23*Math.cos(j*2.7),.232,tint,1.55);
+          const y=.47+Math.sin(j)*.077,v=i*1.28+.23*Math.cos(j*2.7);
+          if(bloom)shape(bloom,j*.45,y+.07,v,.27,.54,.27,tint);
+          else ball(j*.45,y,v,.232,tint,1.55);
         }
       }
     });
   }
+  bloom?.dispose();
   for(const i of [3.55,11.44,26.49,28.14,30.77,34.21,36.64,38.17,40.46,42.57,44.82,46.21,56.12,59.81,61.45,63.28,68.35]){
     const p=road(i,-sample(i,3)+.58);
     at(ground(p.x,p.z,p.y),()=>treeAt(p.x,p.z,number++));
@@ -779,7 +799,7 @@ export function buildDistrict(model,kit){
     at(ground(p.x,p.z,p.y),()=>kit.crate(p.x,p.z,number++));
   }
   for(const [x,z] of [[76,-32],[65,-33],[63,-10],[54,-33]]){
-    place('Shipyard cargo',x,.04,z,.04,()=>{
+    place('Shipyard cargo',x,land?land.pad(x,z,4.5,3.4):.04,z,.04,()=>{
       box(0,-3,0,8.64,6.21,6.32,brick,'masonry',2.41);
       for(const s of [-1,1]){
         box(0,1.6,s*1.38,7.83,2.95,2.63,s<0?red:green,'woodPaint',1.86);
@@ -787,7 +807,7 @@ export function buildDistrict(model,kit){
       }
     });
   }
-  place('Swing crane',68,.14,22,0,()=>{
+  place('Swing crane',68,land?land.pad(68,22,2.76,2.61):.14,22,0,()=>{
     box(0,-3.2,0,5.52,6.65,5.21,brick,'masonry',2.28);
     pole(0,1,0,2.31,1.8,iron);
     box(0,3.46,0,3.12,3.21,2.97,gold);
@@ -874,12 +894,13 @@ export function buildDistrict(model,kit){
       });
     }
   }
-  for(const [x,z] of [[-19,-76],[30,-66],[47,-80],[80,48],[-48,61]]){
-    place('Dutch poplar grove',x,1.4,z,0,()=>{
+  for(const [x,z] of [[-19,-76],[30,-66],[47,-80],[80,48],[land?-53:-48,land?65:61]]){
+    const level=land?land.pad(x,z,3.17,4.67):1.4;
+    place('Dutch poplar grove',x,level,z,0,()=>{
       box(0,-3.75,0,6.3,7.55,9.3,red,'masonry',2.3);
       box(0,.04,0,6.34,.12,9.34,green,'hedge',1.83);
     });
-    for(const j of [-1,1])at(1.43,()=>treeAt(x+j, z+j*2.2,number++));
+    for(const j of [-1,1])at(level+.03,()=>treeAt(x+j, z+j*2.2,number++));
   }
   // Native pedestrians and loose props are independent markers.
   for(const [x,z,dx,dz,y] of [[-23.4,2.79,0,6.27,4],[-61.18,-15.33,0,3.23,-3],
@@ -887,7 +908,14 @@ export function buildDistrict(model,kit){
     at(ground(x,z,y),()=>shopper(x,z,dx,dz,green));
   }
   // Bookmarks use design coordinates. Go to start always follows Player.
+  model.openingView=land?'City park':'Brown café';
   model.views=[
+    ...land?[
+      ['City park',[-56,35,78],[-7,3,14]],
+      ['Bandstand',[-44,9,65],[-25,7,56]],
+      ['Mill gardens',[-19,15,-26],[4,5,-36]],
+      ['Station square',[-49,23,-60],[-44,4,-21]]
+    ]:[],
     ['Fish market',[24,5.3,33],[23.36,5.15,21]],
     ['Pub entrance',[18.81,6.17,6.75],[8,6,6]],
     ['Brown café',[7.17,5.17,6.21],[-2,5.47,5.6]],

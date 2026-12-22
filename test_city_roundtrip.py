@@ -43,7 +43,7 @@ class CityRoundTrip(unittest.TestCase):
             path = Path(folder)/"urban_2.sb"
             path.write_bytes(original)
             session = Session({"Urban_2": path}, path.with_suffix(".json"))
-            initial = dict(track="City_1.sb", source="City_1-layout-13", version=2)
+            initial = dict(track="City_1.sb", source="City_1-layout-14", version=2)
             stopped = threading.Event()
             # Exercise the entire temporary export with a simulated game process.
             with (server(initial, session=session) as httpd, patch("fly.GAME", path.parent),
@@ -100,7 +100,9 @@ class CityRoundTrip(unittest.TestCase):
                     district_meshes = {"Fish_delivery_van", "Herring_counter", "Crushed_ice_and_herring",
                                        "Kitchen_serving_hatch", "Serving_board_launch", "Fallen_delivery_bike",
                                        "Escalator_balustrades", "Inspection_pit", "Tram_over_inspection_pit",
-                                       "Hinged_loading_ramp", "Freight_barge_1", "Freight_barge_2"}
+                                       "Hinged_loading_ramp", "Freight_barge_1", "Freight_barge_2",
+                                       "Station_lawns", "Mill_lawns", "Quay_walls", "Canal_water",
+                                       "Park_bandstand", "Garden_promenade"}
                     exported_meshes = set()
                     clutter = {}
                     preview = canal_materials()
@@ -110,7 +112,8 @@ class CityRoundTrip(unittest.TestCase):
                             for label in district_meshes:
                                 if name.endswith("_" + label):
                                     flags = array(data, fields, 0x3408, "<u4")[4]
-                                    self.assertEqual(bool(flags & NO_COLLISION), label.startswith("Crushed"), name)
+                                    self.assertEqual(bool(flags & NO_COLLISION),
+                                                     label in {"Crushed_ice_and_herring", "Canal_water"}, name)
                                     exported_meshes.add(label)
                         if kind == "MESH" and name.endswith(("_Start_arch", "_Start_line", "_Start_paint")):
                             paint = name.endswith("_Start_paint")

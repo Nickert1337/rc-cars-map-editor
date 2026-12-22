@@ -5,14 +5,46 @@ async function districtLaps(snapshot){
   const T=await import('./three.module.min.js');
   const {driver,cityCollision,lapClock,shoppers}=await import('./city-drive.js');
   const m=makeCity('City_1'),s=m.cityScale,probe=cityCollision(m,m.xyz);
-  if(m.source!=='City_1-layout-13'||m.route.length!==75||m.shortcuts.length!==6)
+  if(m.source!=='City_1-layout-14'||m.route.length!==75||m.shortcuts.length!==6)
     throw Error('Missing district run');
+  const previous=makeCity('City_1','City_1-layout-13');
+  if(previous.xyz.length!==333629*3||previous.triangles.length!==244266*3||previous.parts.length!==478)
+    throw Error('Layout 13 project geometry changed');
+  if(JSON.stringify(previous.markers)!==JSON.stringify(m.markers))
+    throw Error('Landscaping changed race markers');
   for(const [name,point] of [...Object.entries(m.markers),...m.starts]){
     const [x,y,z]=point,h=m.ground(x,z,y);
     if(!point.every(Number.isFinite)||!Number.isFinite(h)||probe(x,h,z).hit)
       throw Error('Blocked point '+name);
   }
   const a=new T.Vector3(),b=a.clone(),c=a.clone(),normal=a.clone();
+  // Measure the horizontal footprint once, excluding walls and scenery.
+  let grass=0,water=0,area=0;
+  const probes=[[-66,-17,'hedge'],[-39,-18,null],[-64,8,null],[-18,56,'hedge'],
+    [4,32,'water'],[37,48,'water'],[76,-13,'water'],[33,40,'water']];
+  const ray=new T.Ray(new T.Vector3(),new T.Vector3(0,-1,0));
+  for(const [name,,,solid,offset,length,,group] of m.parts){
+    if(group!=='Streets and parks')continue;
+    for(let i=offset;i<offset+length;i++){
+      const finish=m.palette[m.materials[i]];
+      if(solid===(finish==='water'))throw Error('Incorrect ground collision on '+name);
+      a.fromArray(m.xyz,m.triangles[3*i]*3);
+      b.fromArray(m.xyz,m.triangles[3*i+1]*3);
+      c.fromArray(m.xyz,m.triangles[3*i+2]*3);
+      const size=((b.z-a.z)*(c.x-a.x)-(b.x-a.x)*(c.z-a.z))/2;
+      area+=size;
+      if(finish==='hedge')grass+=size;
+      if(finish==='water')water+=size;
+      for(const point of probes){
+        ray.origin.set(point[0]*s,30,point[1]*s);
+        if(ray.intersectTriangle(a,b,c,false,normal))point[3]=finish;
+      }
+    }
+  }
+  if(!area||grass<area*.5||water>area*.1)throw Error('Missing city green space');
+  for(const [x,z,expected,actual=null] of probes){
+    if(actual!==expected)throw Error('Unexpected surface at '+x+', '+z+' ('+actual+')');
+  }
   for(const [name,,,,offset] of m.parts){
     if(!m.roadOffsets.has(offset))continue;
     for(let i=3*offset;i<3*(offset+m.roadSteps*24);i+=3){

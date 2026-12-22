@@ -519,6 +519,9 @@ def exercise_city(page, ready, capture):
     capture("city-1")
     assert page.is_visible("#districtView")
     for view, label in [
+        ("bandstand", "Bandstand"),
+        ("gardens", "Mill gardens"),
+        ("square", "Station square"),
         ("fish-market", "Fish market"),
         ("entry", "Pub entrance"),
         ("cafe", "Brown café"),
@@ -578,7 +581,7 @@ def exercise_city(page, ready, capture):
     with page.expect_download() as downloaded:
         page.click("#save")
     project = json.loads(downloaded.value.path().read_bytes())
-    assert project["track"] == "City_1.sb" and project["source"] == "City_1-layout-13" and project["terrain"]
+    assert project["track"] == "City_1.sb" and project["source"] == "City_1-layout-14" and project["terrain"]
     assert project["changes"]["Cola1"][3] == 42
     page.select_option("#track", "Beach_1")
     ready("Beach_1")

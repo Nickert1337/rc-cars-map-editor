@@ -83,6 +83,10 @@ Layout 13 uses a separate [district generator](../district.js). The periodic spl
 
 The default waypoint line follows the bypasses. [District laps](../e2e/district-laps.js) substitutes alternative waypoints in reverse index order to drive all six cuts. Both runs use the same vehicle, pedestrian simulation, speed target and gate timer. The checks reject solid contacts, a missed gate, a jump or ice on the main line, or a shortcut lap without four launches. Pedestrian contacts are reported separately. The camera bookmarks in City views use unscaled design coordinates and do not change the export.
 
+Layout 14 adds a [terrain grid](../city-land.js) to the same race course. Grid lines follow the quays, streets and stairwells. The surface spans the metro roof and leaves openings for the bicycle ramp and station stairs. At each above-ground road vertex, the generator lowers the supporting terrain triangle as needed, distributing the adjustment by barycentric weight. Tree trunks sample the resulting triangle heights. Planters rest on masonry or timber bases that extend into the ground.
+
+The terrain has one finish per grid cell. Water occupies about 6.2% of its horizontal area, including areas under boats and bridges. Quay walls separate the solid ground from the non-solid water. The browser checks coverage, material placement, collision flags and unchanged race markers. The export test verifies collision flags again in the generated scene. Layout 13 projects retain their original mesh ranges.
+
 ## City export
 
 [city_export.py](../city_export.py) validates buffers, per-object vertex and face ranges, material references and ordered markers. It builds an Urban 2 scene using the installed slot header and local texture references. It splits meshes into batches of at most 384 triangles, stores normals, base UVs and lighting UVs, and separates alpha foliage. Each mesh keeps its collision flags. The exporter creates conservative per-cell face masks and a visibility table, then reads the scene and collision grid back before installation.

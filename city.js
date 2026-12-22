@@ -63,8 +63,9 @@ export function exportCity(model,xyz,changes={}){
 export function makeCity(key,source){
   const canal=key==='City_1',market=key==='City_2',night=key==='City_3';
   if(!canal&&(!Object.hasOwn(archivedProjects,key)||!source))throw Error('Unknown example');
-  const current=key+'-layout-'+(canal?13:4);
-  const run=canal&&(!source||source===current);
+  const current=key+'-layout-'+(canal?14:4);
+  const parks=canal&&(!source||source===current);
+  const run=parks||canal&&source==='City_1-layout-13';
   const fishMarket=run||canal&&source==='City_1-layout-12';
   const loose=fishMarket||canal&&source==='City_1-layout-11';
   const compact=loose||canal&&source==='City_1-layout-10';
@@ -82,7 +83,7 @@ export function makeCity(key,source){
     tree:[[title,-1]],parts:[],xyz:[],triangles:[],materials:[],palette:[],uv:[],colors:[],
     types:{},markers:{},route:[],bounds:[[-32,-4,-40],[32,30,40]]};
   const {tree,parts,xyz,triangles,materials,palette,uv,colors}=model;
-  const cube=new T.BoxGeometry(),cylinder=new T.CylinderGeometry(1,1,1,8);
+  const cube=new T.BoxGeometry(),cylinder=new T.CylinderGeometry(1,1,1,parks?6:8);
   const leaves=new T.PlaneGeometry(1,1);
   for(let i=0;i<4;i++)leaves.attributes.uv.setY(i,(1-leaves.attributes.uv.getY(i))*.80);
   const sphere=district?indexedSphere():new T.IcosahedronGeometry(1,0),wheel=new T.TorusGeometry(1,.071,4,16);
@@ -544,8 +545,8 @@ export function makeCity(key,source){
     model.source=source||current;
     if(loose)model.objects={};
     const build=run?buildDistrict:buildCanal;
-    build(model,{fishMarket,section,object,splitStart,at,shape,box,pole,rod,board,ball,house,treeAt,lamp,boat,
-      bicycle,crate,wheel,shopper,windowPane,cap,cone,cube});
+    build(model,{fishMarket,parks,section,object,splitStart,at,shape,box,pole,rod,board,ball,house,treeAt,lamp,boat,
+      bicycle,crate,wheel,shopper,windowPane,cap,cone,cube,leaves});
     model.stock=palette.map(name=>stockName(name,district));
     for(const geo of [cube,cylinder,sphere,wheel,cone,cap,leaves])geo.dispose();
     return model;

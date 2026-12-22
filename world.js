@@ -438,7 +438,7 @@ async function load(key,obj={}){
     views.hidden=!model.views;
     views.replaceChildren(new Option('City views…',''));
     for(const [label] of model.views||[])views.add(new Option(label,label));
-    if(model.views&&!obj.terrain&&!obj.changes)visitDistrict('Brown café');
+    if(model.openingView&&!obj.terrain&&!obj.changes)visitDistrict(model.openingView);
     $('toast').hidden=true;
   }catch(e){notice('Could not load track. '+e.message,0);console.error(e);fetch('scene-error').catch(()=>{})}
   finally{busy=false;$('track').value=current||'';updateGame()}
