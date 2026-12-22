@@ -1,9 +1,9 @@
 // Headless City 1 checks. The optional snapshot callback is used by local
 // reviews to render both driven laps without exposing test hooks in the editor.
 async function districtLaps(snapshot){
-  const {makeCity}=await import('./city.js');
+  const {makeCity}=await import('./city/city.js');
   const T=await import('./three.module.min.js');
-  const {driver,cityCollision,lapClock,shoppers}=await import('./city-drive.js');
+  const {driver,cityCollision,lapClock,shoppers}=await import('./drive/city-drive.js');
   const m=makeCity('City_1'),s=m.cityScale,probe=cityCollision(m,m.xyz);
   if(m.source!=='City_1-layout-15'||m.route.length!==75||m.shortcuts.length!==6)
     throw Error('Missing district run');

@@ -1,5 +1,7 @@
 # Local installation, backups and saved projects
 origineel/
+/concepts/
+/RC Cars.zip
 *.crs
 *.gm
 *.sb

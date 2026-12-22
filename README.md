@@ -47,7 +47,7 @@ Follow the paths around the [bandstand](docs/screenshots/canal-bandstand.png), c
 
 The [outer streets](docs/screenshots/canal-skyline.png) enclose the district on all four sides. The free camera stays inside these streets. Select **Outer streets** in the scene tree to edit the houses. They have collision and travel with the exported track. The distant blocks beyond the rooftops appear only in the editor.
 
-The [district generator](district.js) builds a 447-unit loop through nine gates. The track descends into a bicycle cellar and underground station, then crosses its own route on a garden bridge above the café. The highest and lowest road sections are about nine game units apart. The [material loader](city-art.js) reads local game textures alongside the [Canal material atlas](art/README.md).
+The [district generator](web/city/district.js) builds a 447-unit loop through nine gates. The track descends into a bicycle cellar and underground station, then crosses its own route on a garden bridge above the café. The highest and lowest road sections are about nine game units apart. The [material loader](web/city/city-art.js) reads local game textures alongside the [Canal material atlas](art/README.md).
 
 ![The canal district from above](docs/screenshots/canal-aerial.png)
 
@@ -185,6 +185,25 @@ Keep `active-variant.json` in the editor directory until restoration succeeds. I
 See [scene format notes](docs/scene-format.md) for the track structure and [testing instructions](e2e/README.md) for race checks.
 
 ## Development
+
+### Repository layout
+
+| Location | Purpose |
+| --- | --- |
+| [fly.py](fly.py) and [Editor 3D.cmd](Editor%203D.cmd) | Start the editor from the repository root. |
+| [rccars/](rccars/) | Python server, scene files, texture reader, game launch, export and recovery. |
+| [web/](web/) | Browser entry points and the main editor workspace. |
+| [web/scene/](web/scene/) | Scene tree, transform handles, picking, rendering and NPCs. |
+| [web/city/](web/city/) | Canal Loop geometry, materials and scenery, including older project layouts. |
+| [web/drive/](web/drive/) | Vehicle simulation, collision checks, dynamic props and starting positions. |
+| [art/](art/) | Original Canal Loop material atlas and creation notes. |
+| [tests/](tests/) | Python tests, browser checks and the [screenshot script](tests/screenshots.py). |
+| [e2e/](e2e/) | Race checks, Steam watch mode and automated City laps. |
+| [docs/](docs/) | Scene format notes and editor screenshots. |
+
+Keep browser imports relative to the importing module. Register new JavaScript files in the asset list in [rccars/server.py](rccars/server.py). The server exposes them at their path relative to `web/`.
+
+### Checks
 
 Use English for documentation, interface text and commit messages. Run the tests and refresh the screenshots after changes. The screenshot script uses a headless browser, blocks write requests and leaves the game closed.
 

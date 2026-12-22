@@ -1,6 +1,6 @@
 # Canal Loop materials
 
-[canal.png](canal.png) is an original material atlas created with the built-in OpenAI image generator. It contains four panels in reading order. The editor uses the paving for the street, brick for the facades, timber for the docks and warehouse, and stone for the quay walls. The runtime decoder in [surfaces.py](../surfaces.py) reads the atlas and prepares four 512 × 512 textures for the browser and the scene writer. No game files are stored here.
+[canal.png](canal.png) is an original material atlas created with the built-in OpenAI image generator. It contains four panels in reading order. The editor uses the paving for the street, brick for the facades, timber for the docks and warehouse, and stone for the quay walls. The runtime decoder in [surfaces.py](../rccars/surfaces.py) reads the atlas and prepares four 512 × 512 textures for the browser and the scene writer. No game files are stored here.
 
 ## Generation prompt
 

@@ -12,10 +12,10 @@ import time
 from PIL import ImageGrab
 import psutil
 
-from .launch import MapFile, start_game
-from .evidence import TRACK, game_log_evidence, inspect_image, moving, timer_advanced, timer_pixels
+from rccars.launch import TRACK, MapFile, start_game
+from .evidence import game_log_evidence, inspect_image, moving, timer_advanced, timer_pixels
 
-from circuits import GAME
+from rccars.circuits import GAME
 REPORTS = Path(__file__).resolve().parent / "runs"
 
 

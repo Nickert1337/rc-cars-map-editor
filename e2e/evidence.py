@@ -4,7 +4,8 @@ import re
 import numpy as np
 from PIL import Image
 
-TRACK = r"(?:beach_[1-4]|country_[1-4]|urban_[12])"
+from rccars.launch import TRACK
+
 MAP = re.compile(rf"^Level: 0;\s*Map\s+({TRACK})\s*$", re.I)
 READY = "gmrLoadInterface(): complete"
 

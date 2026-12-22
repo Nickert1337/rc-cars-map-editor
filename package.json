@@ -2,7 +2,7 @@
   "name": "rc-cars-map-editor",
   "private": true,
   "scripts": {
-    "screenshots": "python screenshots.py",
+    "screenshots": "python -m tests.screenshots",
     "test": "python -m unittest discover -v"
   },
   "dependencies": {
