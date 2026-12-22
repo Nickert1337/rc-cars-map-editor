@@ -103,6 +103,8 @@ The browser runs its own vehicle model at 120 simulation steps per second. It sa
 
 **Start line in RC Cars** starts an actual City race directly at the first gate, aligned with its heading. Back up Urban 2 first and quit any running game. Open the minimized window from the taskbar. Quit the game to finish the test.
 
+**If the car keeps bouncing on flat ground or barely accelerates**, set the frame rate limit in RC Cars to **60 FPS** and restart the race. In a native test on a flat concrete surface made of two triangles, changing `FPS_Limit` from 0 to 60 stopped the bouncing. The editor uses the installed game's settings for native races. This limit does not affect the browser preview.
+
 - With a City export installed, this uses **the installed version**, even if the open project differs. The start is temporary. The editor also adapts older checkpoint lists and icons for this race. Quitting restores the exact installed export.
 - With Urban 2 free, the editor temporarily exports the current City project, including unsaved edits. Quitting restores Urban 2.
 - For a different starting point with Urban 2 free, select **RC Cars · native**. **Drive in RC Cars** uses Player. **Section in RC Cars** uses the practice start. Both launch minimized and restore the slot on exit.
