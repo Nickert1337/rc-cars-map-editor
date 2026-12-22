@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 from circuits import Track, catalog, scene
 from fly import Session, server
 from surfaces import CANAL_MATERIALS, canal_materials, rgba
-from terrain import Grid, World, faces
+from terrain import NO_COLLISION, Grid, World, array, faces
 
 
 class CityRoundTrip(unittest.TestCase):
@@ -64,6 +64,16 @@ class CityRoundTrip(unittest.TestCase):
                             document.querySelector('#textureStatus').textContent.includes('textures loaded')""", arg=key)
                         route = page.evaluate("""async key => {
                             const model = (await import('./city.js')).makeCity(key);
+                            const {driver} = await import('./city-drive.js');
+                            const [x,y,z,heading] = model.markers.cp_1;
+                            const car = driver(model,model.xyz,[x,y+.4,z,heading]);
+                            for (let frame=0; frame<120; frame++) {
+                                const hit = car.advance(1/120,1,0);
+                                if (hit || car.airborne || Math.abs(car.pitch) > Math.PI/60)
+                                    throw Error(key+' has an obstructed or uneven start at frame '+frame);
+                            }
+                            if (Math.hypot(car.position.x-x,car.position.z-z) < 2)
+                                throw Error(key+' failed to accelerate from the start line');
                             return model.route.map(n => model.markers[n]);
                         }""", key)
                         with page.expect_response("**/install-city") as result:
@@ -75,9 +85,17 @@ class CityRoundTrip(unittest.TestCase):
                         np.testing.assert_allclose([track.values[n] for n in track.route], route, atol=1e-5)
                         data = path.read_bytes()
                         actors, materials = [], set()
+                        start_faces = {"paint": 0, "structure": 0}
                         preview = canal_materials() if key == "City_1" else b""
                         for _, kind, name, fields in scene(data):
+                            if kind == "MESH" and name.endswith(("_Start_arch", "_Start_line", "_Start_paint")):
+                                paint = name.endswith("_Start_paint")
+                                flags = array(data, fields, 0x3408, "<u4")[4]
+                                self.assertEqual(bool(flags & NO_COLLISION), paint, name)
+                                start_faces["paint" if paint else "structure"] += sum(1 for _ in faces(data, fields))
                             if kind == "GLTX" and name in CANAL_MATERIALS:
+                                surface = array(data, fields, 0x3408, "<u4")[5]
+                                self.assertEqual(surface, 128 if name == "canal_oak" else 2048, name)
                                 a, b = fields[0x8232]
                                 width, height, pixels = rgba(data[a:b])
                                 self.assertEqual((width, height), (512, 512))
@@ -89,6 +107,8 @@ class CityRoundTrip(unittest.TestCase):
                                 a, b = fields[0x4072]
                                 if name != "Player":
                                     actors.append(data[a:b-1].decode("ascii"))
+                        self.assertEqual(start_faces["paint"], (64 if key == "City_1" else 32) * 12)
+                        self.assertGreater(start_faces["structure"], 0)
                         self.assertEqual(materials, set(CANAL_MATERIALS) if key == "City_1" else set())
                         self.assertEqual(actors, {"City_1": ["Woman", "Man"],
                                                   "City_2": ["Woman", "Man", "Woman"],

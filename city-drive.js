@@ -1,5 +1,6 @@
 import * as T from './three.module.min.js';
 import {vehicle} from './vehicle.js';
+import {drivingParts} from './city.js';
 
 const vec=(...a)=>new T.Vector3(...a);
 const cell=x=>Math.floor(x/2);
@@ -16,7 +17,7 @@ export function cityCollision(model,xyz,crowd=null){
     tri.b.fromArray(xyz,3*indices[i+1]);
     tri.c.fromArray(xyz,3*indices[i+2]);
   }
-  for(const [name,,,solid,offset,count,shape] of model.parts){
+  for(const [name,,,solid,offset,count,shape] of drivingParts(model)){
     if((!solid&&!shape)||(crowd&&crowd.names.has(name)))continue;
     const roadEnd=model.roadOffsets?.has(offset)?3*(offset+model.roadSteps*24):0;
     for(let i=3*offset;i<3*(offset+count);i+=3){

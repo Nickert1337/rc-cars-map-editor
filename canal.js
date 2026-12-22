@@ -149,7 +149,7 @@ function roadSurface(model,steps){
 }
 
 export function buildCanal(model,kit){
-  const {section,object,at,shape,box,pole,rod,board,ball,house,treeAt,lamp,boat,
+  const {section,object,splitStart,at,shape,box,pole,rod,board,ball,house,treeAt,lamp,boat,
     bicycle,crate,wheel,shopper,windowPane,cap}=kit;
   model.bounds=[[-86,-4,-78],[86,32,78]];
   const {nativePeople:detailed,district,waterfront}=model;
@@ -514,6 +514,7 @@ export function buildCanal(model,kit){
       for(let j=0;j<4;j++)box(s*3.98,.25+j*.52,0,.26,.23,.37,ivory);
     }
     board('KADE',0,3.8,0,8.48,1.1,'#18483c');
+    splitStart(false);
     for(let i=0;i<32;i++)for(let j=0;j<2;j++)
       box((i-15.5)*.24,.027,j*.24,.24,.02,.24,(i+j)%2?ivory:iron);
   });

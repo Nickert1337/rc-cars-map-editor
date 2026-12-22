@@ -115,6 +115,8 @@ During a preview, **Start here in RC Cars** starts a fresh race at the car's cur
 
 Older City exports can crash at `0x00493280` on icon `ACP10` or stop in the console with `TOO MANY CHECKPOINTS` and map error 40. New exports use up to seven race gates and retain the other positions as route waypoints. The browser keeps the full gate list. **Start line in RC Cars** converts old exports temporarily. To launch directly from Steam, restore Urban 2 and export again with this version first.
 
+New Canal Loop exports assign the game's stone and wood surface types to the custom paving, masonry and timber. All three City tracks keep the checkered paint out of wheel collisions in both driving modes. The posts and overhead sign remain solid. To update an older installation, save the project, quit RC Cars, restore Urban 2 and export the saved project again.
+
 The export is experimental. Back up Urban 2, save your project and quit RC Cars first. The editor uses the installed **Urban 2** slot for one City at a time. Keep `active-variant.json` until the original has been restored.
 
 - **Test quick** temporarily exports your edits and requests a minimized race. Hover over the button to inspect the proposed start. If the camera has no usable target, City uses Player. Quit the game to restore Urban 2 automatically.

@@ -270,8 +270,12 @@ def make_atlas(colors, triangles, normals, night):
     return pixels, cells
 
 
+# Embedded images still need the same contact types as stock stone and wood.
+CANAL_SURFACES = {"canal_setts": 2048, "canal_brick": 2048, "canal_stone": 2048, "canal_oak": 128}
+
+
 def write_atlas(writer, index, pixels, name="lightmap___rds_00"):
-    with writer.node("GLTX", name, index, 0x1000, 0x20004001):
+    with writer.node("GLTX", name, index, 0x1000, 0x20004001, CANAL_SURFACES.get(name, 0)):
         writer.field(0x2431, struct.pack("<3I", 2, 0, 0))
         header = bytearray(160)
         struct.pack_into("<4s8I", header, 0, b"MISC", 0, 160, 0, 512, 512, 3, 1, 3)

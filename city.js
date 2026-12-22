@@ -33,8 +33,22 @@ function indexedSphere(){
   return sphere;
 }
 
+// Keep the start as one editable object with stable vertex and tree IDs.
+// Only the posts and overhead sign should participate in vehicle contacts.
+export function drivingParts(model){
+  if(!model.startSplit)return model.parts;
+  const {index,vertex,face,paintFirst}=model.startSplit;
+  const parts=model.parts.slice();
+  const [name,first,count,solid,offset,length,shape]=parts[index];
+  parts.splice(index,1,
+    [paintFirst?'Start paint':name,first,vertex-first,!paintFirst&&solid,offset,face-offset,shape],
+    [paintFirst?name:'Start paint',vertex,first+count-vertex,paintFirst&&solid,face,offset+length-face,shape]);
+  return parts;
+}
+
 export function exportCity(model,xyz,changes={}){
-  const {track,triangles,parts,palette,materials,uv,colors,route,stock}=model;
+  const {track,triangles,palette,materials,uv,colors,route,stock}=model;
+  const parts=drivingParts(model);
   return {track,xyz:Array.from(xyz),triangles,parts,palette,materials,uv,colors,
     markers:{...model.markers,...changes},route,stock,
     actors:model.nativePeople?model.shoppers.map(({kind,x,y,z,dx,dz})=>
@@ -69,6 +83,9 @@ export function makeCity(key,source){
   function at(height,draw){elevation=height;draw();elevation=0}
   const vertex=vector(),up=vector(0,1,0),color=new T.Color(),local=new T.Matrix4();
   function section(name){group=tree.push([name,0])-1}
+  function splitStart(paintFirst){
+    model.startSplit={index:parts.length,vertex:xyz.length/3,face:materials.length,paintFirst};
+  }
   function object(name,x,z,angle,draw,solid=true){
     const first=xyz.length/3,offset=materials.length;
     const id=tree.push([name,group])-1;
@@ -517,7 +534,7 @@ export function makeCity(key,source){
 
   if(canal&&(nativePeople||source==='City_1-layout-4')){
     model.source=source||current;
-    buildCanal(model,{section,object,at,shape,box,pole,rod,board,ball,house,treeAt,lamp,boat,
+    buildCanal(model,{section,object,splitStart,at,shape,box,pole,rod,board,ball,house,treeAt,lamp,boat,
       bicycle,crate,wheel,shopper,windowPane,cap});
     model.stock=palette.map(name=>stockName(name,district));
     for(const geo of [cube,cylinder,sphere,wheel,cone,cap,leaves])geo.dispose();
@@ -853,6 +870,7 @@ export function makeCity(key,source){
   object('Start line',path[0][0],path[0][1],0,()=>{
     for(let i=0;i<16;i++)for(let j=0;j<2;j++)
       box((i-7.5)*.24,.023,j*.24,.24,.012,.24,(i+j)%2?cream:iron);
+    splitStart(true);
     for(const s of [-1,1]){
       pole(s*2.12,.71,0,.036,1.42,iron);
       box(s*2.12,.94,0,.25,.93,.04,'#ed5a27','glow');
