@@ -39,47 +39,32 @@ The launcher uses a dedicated Chrome or Edge profile under `%LOCALAPPDATA%\RC Ca
 
 ## Amsterdam · Canal Loop
 
-Select **City 1 · Canal Loop** in the circuit list. Descend to the wharf, return through a warehouse above the same road, then cross a flower market and a dig site. Choose **Test in RC Cars** to try your edits from the start line.
+Select **City 1 · Canal Loop**. Layout 13 opens inside a brown café. Use **City views** at the bottom right to jump to any of 23 camera positions. **Go to start** looks down the starting street. **Top view** shows the route from above. Changing the camera leaves the starting grid and project data untouched.
 
-The [City generator](city.js) builds the course in the browser. The [material loader](city-art.js) reads textures from your local game. The editor supplies signs, window details and lighting. The texture status shows how many came from RC Cars.
+![The café ramp and kitchen door](docs/screenshots/city-1.png)
 
-![The Canal Loop starting grid and first descent](docs/screenshots/city-1.png)
+The [district generator](district.js) builds a 447-unit loop through nine gates. The track descends into a bicycle cellar and underground station, then crosses its own route on a garden bridge above the café. The highest and lowest road sections are about nine game units apart. The [material loader](city-art.js) reads local game textures alongside the [Canal material atlas](art/README.md).
 
-Layout 12 opens with a fish market on the six-unit-wide starting street. Follow the yellow arrows to pass the delivery van on the right, or line up between its wheels for a shorter run into the first bend. Search **Fish market** in the Scene tree to edit the van, herring counter, crates and spilled fish separately. Saved layout 11 projects keep the original chicane.
+![The canal district from above](docs/screenshots/canal-aerial.png)
 
-![The two lines past the herring stall and delivery van](docs/screenshots/canal-fish-market.png)
+The main route is continuous. The six orange lines on the minimap mark optional cuts. The [automated driving test](e2e/district-laps.js) steers both lines through the same gates and checks four airborne launches on the faster lap.
 
-The browser simulation used for testing reduces lateral grip and braking on the ice. The RC Cars export keeps the paving surface and the van's collision geometry. Native ice handling is unverified.
+| District | Main route | Alternative |
+| --- | --- | --- |
+| [Fish market](docs/screenshots/canal-fish-market.png) | Pass the van on the right. | Straighten up before the ice and duck between the wheels. |
+| [Brown café](docs/screenshots/canal-cafe.png) | Keep left through the kitchen door. | Jump the serving hatch and land on the board inside the [kitchen](docs/screenshots/canal-kitchen.png). |
+| [Bicycle cellar](docs/screenshots/canal-cellar.png) | Follow the ramp on the right. | Take the stairs and [jump the fallen bicycle](docs/screenshots/canal-bikejump.png). |
+| [Metro](docs/screenshots/canal-metro.png) | Stay on the smooth slope beside the escalator. | Head straight up the [escalator](docs/screenshots/canal-escalator.png) to the [roof gardens](docs/screenshots/canal-rooftop.png). |
+| [Tram depot](docs/screenshots/canal-depot.png) | Cross the rails near the right wall. | Dive into the [inspection pit](docs/screenshots/canal-pit.png) below the parked tram. |
+| [Harbour](docs/screenshots/canal-quay.png) | Climb around the clock tower. | Take the loading ramp and jump between the [two barges](docs/screenshots/canal-barge.png). |
 
-**Test in RC Cars** starts a minimized race at the first gate. Open the game from the taskbar and drive straight ahead to knock the first cans down the street. Quit to restore Urban 2. Save your project separately to keep your edits.
+Between the station and depot the racing line runs past a [windmill](docs/screenshots/canal-mill.png), hay bales and flower beds. The [dry dock](docs/screenshots/canal-docks.png) and quayside repairs lead back to the harbour. Four pedestrians use the installed character library. Trams and the escalator are stationary. The browser test models reduced grip on spilled ice. The export keeps the original paving surface.
+
+**Test in RC Cars** starts a minimized race at the first gate. Open the game from the taskbar and drive straight ahead to knock the first cans down the street. Quit to restore Urban 2. Save your project separately to keep your edits. The export retains all 75 route points and groups them under seven native gates.
 
 Choose [Dynamic → Dynamic objects](docs/screenshots/canal-dynamic.png) to reposition ten cans, three traffic cones and two balls. Drag a pin horizontally or Shift-click the road to place the object on the surface. The browser uses simple stand-ins. An export uses the game's own movable objects.
 
-![Scattered cans on the narrower starting street](docs/screenshots/canal-street.png)
-
-The high road meets the [warehouse arch](docs/screenshots/canal-m013.png) on both banks. The wooden approaches follow the curved quay. The [dockside crane](docs/screenshots/canal-crane.png) stands on its own loading apron across from the barge. The [eastern pier](docs/screenshots/canal-frontage.png) leads towards a row of stepped gables, warehouses, shops and shuttered homes. Older projects retain their saved geometry. Select City 1 from the circuit list to load the latest version.
-
-![Barge jump between the loading quay and canal houses](docs/screenshots/canal-jump.png)
-
-The road has uneven cobbles, drainage channels, staggered rises, banked turns and dirt ruts. Both the exported collision geometry and the editor use the new surface. The [Canal material atlas](art/README.md) supplies paving, brick, oak and stone.
-
-The editor shows a 354-unit route through 11 gates with about five units of elevation change. The native race uses seven gates and keeps the remaining points as waypoints.
-
-The continuous main route needs no jump. Orange dashes on the minimap show three optional cuts. They rejoin the course before the next gate.
-
-| Section | Line to try |
-| --- | --- |
-| [Wharf cellars](docs/screenshots/canal-cellars.png) | Follow the low quay past the spilled cargo and through the brick arch. |
-| [Barge jump](docs/screenshots/stunt-1.png) | Carry speed over the pallet ramp to land on the barge. The longer route follows the pontoons. |
-| [Timber pier](docs/screenshots/canal-pier.png) | Line up between the piles to bypass the climb around the eastern hill. |
-| [Warehouse](docs/screenshots/canal-warehouse.png) | Cross the upper floor between the coffee crates and the raised pallet. |
-| [Flower market](docs/screenshots/canal-market.png) | Slip under a counter or steer around the shoppers on the descent. |
-| [Drain pipe](docs/screenshots/canal-pipe.png) | Aim for the pipe or take the wide bank past the excavator. |
-| [Cobbled drains](docs/screenshots/canal-drains.png) | Cross the drainage channels at an angle on the descent. |
-| [East quay rollers](docs/screenshots/canal-rollers.png) | Thread between the staggered crests along the quay. |
-| [Rutted bank](docs/screenshots/canal-ruts.png) | Follow the shallow line around the ridges on the dirt bank. |
-
-The current Canal Loop places signs, market stalls, loose bricks, lamps and crates against the road triangles. Their initial heights account for the camber and both levels of the warehouse crossing. Moving static meshes or sculpting the road later leaves the other meshes in place.
+Previous projects retain their saved layout. Select City 1 from the circuit list to load the latest version.
 
 ### Driving controls
 

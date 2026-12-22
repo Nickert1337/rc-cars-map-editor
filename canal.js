@@ -118,7 +118,7 @@ function reliefAt(s,lane,edge,turn){
 
 // Sample just the road triangles. Use the closest level at the warehouse
 // crossing, even when there is a roof or another street above the wharf.
-function roadSurface(model,steps){
+export function roadSurface(model,steps){
   const faces=[],a=vec(),b=vec(),c=vec(),hit=vec(),ray=new T.Ray(vec(),vec(0,-1,0));
   function addStrip(){
     const part=model.parts.at(-1),start=part[4]*3;
@@ -1154,7 +1154,7 @@ export function buildCanal(model,kit){
 
 // Scale the connected district in one pass so banks, ramps and the two
 // warehouse levels still meet. Vehicle and gate offsets are in game units.
-function scaleDistrict(model){
+export function scaleDistrict(model){
   const scale=model.cityScale;
   for(let i=0;i<model.xyz.length;i++)model.xyz[i]*=scale;
   for(const corner of model.bounds)for(let i=0;i<3;i++)corner[i]*=scale;

@@ -43,7 +43,7 @@ class CityRoundTrip(unittest.TestCase):
             path = Path(folder)/"urban_2.sb"
             path.write_bytes(original)
             session = Session({"Urban_2": path}, path.with_suffix(".json"))
-            initial = dict(track="City_1.sb", source="City_1-layout-12", version=2)
+            initial = dict(track="City_1.sb", source="City_1-layout-13", version=2)
             stopped = threading.Event()
             # Exercise the entire temporary export with a simulated game process.
             with (server(initial, session=session) as httpd, patch("fly.GAME", path.parent),
@@ -97,17 +97,21 @@ class CityRoundTrip(unittest.TestCase):
                     data = path.read_bytes()
                     actors, materials = [], set()
                     start_faces = {"paint": 0, "structure": 0}
-                    market = set()
+                    district_meshes = {"Fish_delivery_van", "Herring_counter", "Crushed_ice_and_herring",
+                                       "Kitchen_serving_hatch", "Serving_board_launch", "Fallen_delivery_bike",
+                                       "Escalator_balustrades", "Inspection_pit", "Tram_over_inspection_pit",
+                                       "Hinged_loading_ramp", "Freight_barge_1", "Freight_barge_2"}
+                    exported_meshes = set()
                     clutter = {}
                     preview = canal_materials()
                     for parents, kind, name, fields in scene(data):
                         if kind == "MESH":
                             self.assertNotIn("_Soda_can_", name)
-                            for label in ("Fish_delivery_van", "Herring_counter", "Crushed_ice_and_herring"):
+                            for label in district_meshes:
                                 if name.endswith("_" + label):
                                     flags = array(data, fields, 0x3408, "<u4")[4]
                                     self.assertEqual(bool(flags & NO_COLLISION), label.startswith("Crushed"), name)
-                                    market.add(label)
+                                    exported_meshes.add(label)
                         if kind == "MESH" and name.endswith(("_Start_arch", "_Start_line", "_Start_paint")):
                             paint = name.endswith("_Start_paint")
                             flags = array(data, fields, 0x3408, "<u4")[4]
@@ -131,14 +135,14 @@ class CityRoundTrip(unittest.TestCase):
                             elif name != "Player":
                                 actors.append(data[a:b-1].decode("ascii"))
                     self.assertEqual(start_faces["paint"], 64 * 12)
-                    self.assertEqual(len(market), 3)
+                    self.assertEqual(exported_meshes, district_meshes)
                     self.assertEqual(len(clutter), 15)
                     self.assertEqual(set(clutter.values()), {"Cola", "Tonic", "Ball_CB", "Conus"})
                     self.assertEqual(clutter["Cola1"], "Cola")
                     self.assertEqual(track.values["Cola1"][::3], (14.25, 45))
                     self.assertGreater(start_faces["structure"], 0)
                     self.assertEqual(materials, set(CANAL_MATERIALS))
-                    self.assertEqual(actors, ["Woman", "Man"])
+                    self.assertEqual(actors, ["Woman", "Man", "Woman", "Man"])
                     count = self.assert_masks(data)
                     worker = session.quick_thread
                     stopped.set()

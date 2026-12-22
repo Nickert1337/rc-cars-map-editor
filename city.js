@@ -1,4 +1,5 @@
 import {buildCanal} from './canal.js';
+import {buildDistrict} from './district.js';
 import * as T from './three.module.min.js';
 import {randomStream,stockName} from './city-art.js';
 
@@ -62,8 +63,9 @@ export function exportCity(model,xyz,changes={}){
 export function makeCity(key,source){
   const canal=key==='City_1',market=key==='City_2',night=key==='City_3';
   if(!canal&&(!Object.hasOwn(archivedProjects,key)||!source))throw Error('Unknown example');
-  const current=key+'-layout-'+(canal?12:4);
-  const fishMarket=canal&&(!source||source===current);
+  const current=key+'-layout-'+(canal?13:4);
+  const run=canal&&(!source||source===current);
+  const fishMarket=run||canal&&source==='City_1-layout-12';
   const loose=fishMarket||canal&&source==='City_1-layout-11';
   const compact=loose||canal&&source==='City_1-layout-10';
   const abutments=compact||canal&&source==='City_1-layout-9';
@@ -541,8 +543,9 @@ export function makeCity(key,source){
   if(canal&&(nativePeople||source==='City_1-layout-4')){
     model.source=source||current;
     if(loose)model.objects={};
-    buildCanal(model,{fishMarket,section,object,splitStart,at,shape,box,pole,rod,board,ball,house,treeAt,lamp,boat,
-      bicycle,crate,wheel,shopper,windowPane,cap});
+    const build=run?buildDistrict:buildCanal;
+    build(model,{fishMarket,section,object,splitStart,at,shape,box,pole,rod,board,ball,house,treeAt,lamp,boat,
+      bicycle,crate,wheel,shopper,windowPane,cap,cone,cube});
     model.stock=palette.map(name=>stockName(name,district));
     for(const geo of [cube,cylinder,sphere,wheel,cone,cap,leaves])geo.dispose();
     return model;

@@ -178,14 +178,17 @@ def exercise_tree(page):
 
 
 def exercise_city(page, ready, capture):
-    # Follow the road height through sloped sections and the double-level crossing.
+    # Exercise the new route before checking older saved projects.
+    laps = page.evaluate("(" + (ROOT / "e2e" / "district-laps.js").read_text(encoding="utf-8") + ")")
+    print("District laps", laps, flush=True)
+    # Layout 12 keeps its original shortcuts, chicane tests and warehouse crossing.
     conflicts = page.evaluate("""async()=>{
       const {makeCity,examples}=await import('./city.js');
       const T=await import('./three.module.min.js');
       const {cityCollision,driver,suspension,shoppers,lapClock}=await import('./city-drive.js');
       const results=[];
       for(const key of Object.keys(examples)){
-        const m=makeCity(key);
+        const m=makeCity(key,'City_1-layout-12');
         const curve=new T.CatmullRomCurve3(m.route.map(n=>new T.Vector3(...m.markers[n].slice(0,3))),true);
         const p=new T.Vector3(),probe=cityCollision(m,m.xyz),conflicts=new Set();
         const step=suspension(probe);
@@ -514,16 +517,36 @@ def exercise_city(page, ready, capture):
     assert page.evaluate("""() => document.querySelector('#game').getBoundingClientRect().bottom
         < document.querySelector('#viewButtons').getBoundingClientRect().top""")
     capture("city-1")
-    for view, eye, target in [
-        ("fish-market", [23.65, 5.26, 32.6], [23.83, 5.05, 26.4]),
-        ("street", [24.7, 5.32, 34.8], [24.5, 4.2, 29]),
-        ("m013", [13.890058, 2.370516, 5.449072], [11.487357, 2.286874, 4.232288]),
-        ("jump", [-31, 9.5, -28], [-10, 4.1, -30]),
-        ("crane", [-19, 7, -26], [-7, 6, -37]),
-        ("frontage", [30, 5, -30], [46, 5, -35]),
+    assert page.is_visible("#districtView")
+    for view, label in [
+        ("fish-market", "Fish market"),
+        ("entry", "Pub entrance"),
+        ("cafe", "Brown café"),
+        ("kitchen", "Kitchen"),
+        ("bikes", "Bicycle ramp"),
+        ("bikejump", "Bike jump"),
+        ("cellar", "Cycle cellar"),
+        ("underground", "Service tunnel"),
+        ("metro", "Metro platform"),
+        ("escalator", "Escalator"),
+        ("rooftop", "Roof gardens"),
+        ("bridge", "Sky bridge"),
+        ("mill", "Windmill"),
+        ("fields", "Bulb fields"),
+        ("depot", "Tram depot"),
+        ("pit", "Inspection pit"),
+        ("tram", "Outer tram lane"),
+        ("docks", "Dry dock"),
+        ("crane", "Harbour crane"),
+        ("quay", "Canal fork"),
+        ("barge", "Double barge jump"),
+        ("finish", "Finish"),
+        ("aerial", "District overview"),
     ]:
-        page.evaluate("args => window.reviewCamera(...args.map(p => p.map(v => v*.6)))", [eye, target])
+        page.select_option("#districtView", label=label)
         capture("canal-" + view)
+    page.click("#spawn")
+    capture("canal-street")
     page.evaluate("window.reviewCamera([14.5,2.98,20.05],[14.32,2.51,18.3])")
     page.click("#objectMode")
     page.select_option("#category", "Object")
@@ -532,16 +555,12 @@ def exercise_city(page, ready, capture):
     capture("canal-dynamic")
     page.click("#sceneMode")
     page.click("#sceneMode")
-    for index, name in enumerate(("stunt-1", "canal-pier", "canal-warehouse", "canal-market",
-                                  "canal-pipe", "canal-cellars", "canal-drains", "canal-rollers", "canal-ruts")):
-        page.evaluate("index => window.reviewSection(index)", index)
-        capture(name)
     page.click("#spawn")
     with page.expect_response("**/quick-city") as grid:
         page.click("#startLine")
     data = grid.value.request.post_data_json
     assert data["key"] == "Urban_2" and data["city"]["track"] == key + ".sb"
-    assert [a[0] for a in data["city"]["actors"]] == ["Woman", "Man"]
+    assert [a[0] for a in data["city"]["actors"]] == ["Woman", "Man", "Woman", "Man"]
     assert len(data["city"]["objects"]) == 15
     x, y, z, yaw = data["city"]["markers"]["cp_1"]
     assert data["spawn"] == [x, y + .4, z, yaw]
@@ -559,7 +578,7 @@ def exercise_city(page, ready, capture):
     with page.expect_download() as downloaded:
         page.click("#save")
     project = json.loads(downloaded.value.path().read_bytes())
-    assert project["track"] == "City_1.sb" and project["source"] == "City_1-layout-12" and project["terrain"]
+    assert project["track"] == "City_1.sb" and project["source"] == "City_1-layout-13" and project["terrain"]
     assert project["changes"]["Cola1"][3] == 42
     page.select_option("#track", "Beach_1")
     ready("Beach_1")
@@ -568,6 +587,7 @@ def exercise_city(page, ready, capture):
     assert str(len(project["terrain"])) + " vertices" in page.inner_text("#dirty")
     page.select_option("#track", "Beach_1")
     ready("Beach_1")
+    assert page.is_hidden("#districtView")
     assert page.is_visible("#playtest") and page.is_enabled("#quick")
 
 

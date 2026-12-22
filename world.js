@@ -433,10 +433,29 @@ async function load(key,obj={}){
       option.dataset.archive='';$('track').add(option);
     }
     model=next;current=key;project={...obj,changes:{...obj.changes},labels:{...obj.labels}};dirty=false;history=[];future=[];
-    remake();$('toast').hidden=true;
+    remake();
+    const views=$('districtView');
+    views.hidden=!model.views;
+    views.replaceChildren(new Option('City views…',''));
+    for(const [label] of model.views||[])views.add(new Option(label,label));
+    if(model.views&&!obj.terrain&&!obj.changes)visitDistrict('Brown café');
+    $('toast').hidden=true;
   }catch(e){notice('Could not load track. '+e.message,0);console.error(e);fetch('scene-error').catch(()=>{})}
   finally{busy=false;$('track').value=current||'';updateGame()}
 }
+function visitDistrict(label){
+  const view=model?.views?.find(([name])=>name===label);
+  if(!view)return;
+  stopRide();
+  camera.position.fromArray(view[1]).multiplyScalar(model.cityScale);
+  camera.lookAt(point(view[2]).multiplyScalar(model.cityScale));
+  hot=true;
+}
+$('districtView').onchange=e=>{
+  visitDistrict(e.target.value);
+  e.target.value='';
+  canvas.focus();
+};
 function spawn(){
   if(!model)return;
   stopRide();
