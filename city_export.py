@@ -15,7 +15,7 @@ import numpy as np
 
 from circuits import HEADER, JOURNAL, catalog, check, chunks, ensure_idle, scene
 from surfaces import CANAL_MATERIALS, CITY_MATERIALS, PEDESTRIANS, canal_tiles
-from terrain import COLLISION_SHAPE, NO_COLLISION, Grid, World, commit, digest
+from terrain import COLLISION_SHAPE, NO_COLLISION, Grid, Patch, World, commit, digest, reverse
 
 
 # TRANSP255B meshes in the installed levels also store an opaque alpha
@@ -384,6 +384,12 @@ def city_objects(writer, grid, payload, buffers, ids, normals, cells):
     return index
 
 
+def icon_name(number):
+    # The native loader crashes at ACP10 (0x00493280). Keep the geometry
+    # and cp_N markers, but give later icon meshes ordinary, equal-length names.
+    return f"ACP{number}" if number < 10 else f"RCE{number}"
+
+
 def icons(writer, grid, index, groups, markers, ids):
     uv = np.array([[0, 0], [1, 0], [1, 1], [0, 1]])
     tri = np.array([[3, 0, 1], [1, 2, 3]], dtype="<u4")
@@ -395,7 +401,7 @@ def icons(writer, grid, index, groups, markers, ids):
         origin = np.array([x, y+.005, z])
         points = np.array([origin+(u-.5)*2*across+(.5-v)*2*direction for u, v in uv], dtype="<f4")
         tex = ids["icon_start" if number == 1 else "icon_chp_1" if number%2 == 0 else "icon_chp_3"]
-        surface(writer, grid, index, f"ACP{number}", points, uv, tri,
+        surface(writer, grid, index, icon_name(number), points, uv, tri,
                 face_normals(points[tri]), [tex, tex], 0x2921060)
         index += 1
     return index
@@ -503,15 +509,41 @@ def install_city(path, payload, journal=JOURNAL):
     check(not journal.exists(), "Restore the active variant first.")
     data = path.read_bytes()
     result = build_city(data, payload)
-    before, after = digest(data), digest(result)
+    undo = [(0, len(result), data.hex())]
+    commit_city(path, result, digest(data), undo, journal, city=payload["track"])
+
+
+def install_city_start(track, journal):
+    """Temporarily prepare Player and legacy City icons in a verified export."""
+    data = track.path.read_bytes()
+    check(digest(data) == track.digest, "Installed City scene changed. Launch canceled.")
+    patch = Patch(data)
+    for offset, raw in track.offsets():
+        patch.set(offset, raw)
+    for parents, kind, name, fields in scene(data):
+        if (kind == "MESH" and parents[-1:] == ("NOSHDW_LM0_NC_TRANSP255B_CPP",)
+                and re.fullmatch(r"ACP[1-9][0-9]", name)):
+            start, end = fields[0x4003]
+            label = icon_name(int(name[3:])).encode("ascii") + b"\0"
+            check(len(label) == end-start, "Invalid City icon name.")
+            patch.set(start, label)
+    if not patch.ops:
+        return False
+    result, undo = patch.build()
+    check(reverse(result, undo) == data, "City start recovery check failed.")
+    commit_city(track.path, result, track.digest, undo, journal)
+    return True
+
+
+def commit_city(path, result, before, undo, journal, **metadata):
+    after = digest(result)
     ensure_idle()
     check(digest(path.read_bytes()) == before, "The scene changed during export.")
-    undo = [(0, len(result), data.hex())]
     file = journal.open("x", encoding="utf-8")
     try:
         with file:
             json.dump(dict(version=2, track=path.name, before=before, after=after,
-                           city=payload["track"], undo=undo), file)
+                           undo=undo, **metadata), file)
             file.flush()
             os.fsync(file.fileno())
     except OSError:

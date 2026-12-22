@@ -10,10 +10,28 @@ from urllib.error import HTTPError
 
 from circuits import Track
 from fly import Session, editor_command, server
+from e2e.launch import exception_message
 from test_circuits import fixture
 
 
 class BrowserTests(unittest.TestCase):
+    def test_game_exception_status(self):
+        message = exception_message(["Hardware exception", "Access violation", "0x00493280"])
+        self.assertIn("0x00493280", message)
+        self.assertIsNone(exception_message(["0x00493280"]))
+        self.assertIsNone(exception_message(["Select a graphics driver"]))
+
+    def test_crash_between_status_updates(self):
+        from contextlib import ExitStack
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory() as folder:
+            for code in (-1073741819, 0xC0000005):
+                session = Session({}, Path(folder)/"test.json")
+                process = Mock()
+                process.wait.return_value = code
+                session.finish_quick(process, ExitStack())
+                self.assertIn("access violation", session.status()["test"])
+
     def test_isolated_browser(self):
         with patch.dict("os.environ", {"LOCALAPPDATA": "Local Data"}):
             cmd = editor_command(Path("chrome.exe"), "http://localhost/editor")
@@ -108,9 +126,12 @@ class EditorTests(unittest.TestCase):
                 self.assertEqual(self.session.journal.read_bytes(), journal)
                 self.assertEqual((path.parent/"debug.gm").read_bytes(), b"Map Urban_2\r\n")
                 start.assert_called_once_with(path.parent, minimized=True)
+                with patch("fly.game_exception", return_value="RC Cars reported an access violation at 0x00493280."):
+                    self.assertIn("0x00493280", self.session.status()["test"])
             finally:
                 quit_game.set()
             worker.join(3)
+            self.assertIn("0x00493280", self.session.status()["test"])
             self.assertEqual(path.read_bytes(), export)
             self.assertFalse(self.session.start_journal.exists())
             start.side_effect = OSError("Launch failed")

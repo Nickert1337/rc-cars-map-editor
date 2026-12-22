@@ -12,8 +12,8 @@ from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from circuits import GAME, JOURNAL, ROOT, Track, activate, catalog, check, ensure_idle, restore
-from e2e.launch import MapFile, start_game
-from city_export import install_city
+from e2e.launch import MapFile, game_exception, start_game
+from city_export import install_city, install_city_start
 from terrain import World, digest
 from surfaces import CITY_MATERIALS, canal_materials, city_materials, people_buffer, surface_buffer
 
@@ -52,6 +52,7 @@ class Session:
         self.watcher = None
         self.quick_thread = None
         self.quick_error = None
+        self.quick_pid = None
         self.journal_info = None
         self.lock = threading.Lock()
 
@@ -71,6 +72,10 @@ class Session:
         if running:
             test = ("Open RC Cars from the taskbar. Quit to restore Player." if self.start_journal.exists()
                     else "Open RC Cars from the taskbar. Quit to restore.")
+            if not self.quick_error and self.quick_pid:
+                self.quick_error = game_exception(self.quick_pid)
+            if self.quick_error:
+                test = self.quick_error + " Close the game to restore."
         if self.watcher:
             result = self.watcher.poll()
             running = result is None
@@ -84,7 +89,7 @@ class Session:
                     quick=self.quick_thread is not None)
 
     def start_installed_city(self, key, state, request):
-        """Keep the export installed. Only move Player for this race."""
+        """Keep the export installed. Prepare the start and any legacy icons for one race."""
         path = self.maps[key]
         check(key == "Urban_2" and state["active"] == path.name and state["city"]
               and state["city"] == request.get("installed"), "The installed City track changed.")
@@ -122,11 +127,16 @@ class Session:
         with ExitStack() as cleanup:
             script.create()
             cleanup.callback(script.remove)
-            if city is not None or track.terrain or track.values != track.original:
-                if city is not None:
-                    install_city(path, city, journal)
-                else:
+            if journal == self.start_journal:
+                changed = install_city_start(track, journal)
+            elif city is not None:
+                install_city(path, city, journal)
+                changed = True
+            else:
+                changed = bool(track.terrain or track.values != track.original)
+                if changed:
                     activate(track, journal)
+            if changed:
                 journal_id = journal.stat()
 
                 def undo():
@@ -136,6 +146,7 @@ class Session:
 
                 cleanup.callback(undo)
             process = start_game(GAME, minimized=True)
+            self.quick_pid = process.pid
             # Keep recovery alive even after the browser and idle HTTP server close.
             self.quick_thread = threading.Thread(target=self.finish_quick,
                                                  args=(process, cleanup.pop_all()), daemon=False)
@@ -145,7 +156,11 @@ class Session:
         error = None
         try:
             code = process.wait()
-            if code:
+            if code & 0xffffffff == 0xc0000005:
+                # The user may close the dialog before the next status poll.
+                if not self.quick_error:
+                    error = "RC Cars exited with an access violation (0xC0000005)."
+            elif code:
                 error = f"RC Cars exited with code {code}."
         except Exception as exc:
             error = str(exc)
@@ -155,7 +170,8 @@ class Session:
                 cleanup.close()
             except Exception as exc:
                 error = str(exc)
-            self.quick_error = error
+            self.quick_error = " ".join(filter(None, (self.quick_error, error))) or None
+            self.quick_pid = None
             self.quick_thread = None
 
     def command(self, name, request):

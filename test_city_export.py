@@ -8,7 +8,7 @@ from unittest.mock import patch
 import numpy as np
 
 from circuits import Track, catalog, chunks, restore, scene
-from city_export import TRANSPARENT, Writer, build_city, install_city, u32
+from city_export import TRANSPARENT, Writer, build_city, install_city, install_city_start, u32
 from surfaces import layers, rgba
 from terrain import Grid, NO_COLLISION, World, array, faces
 
@@ -126,6 +126,36 @@ class CityTests(unittest.TestCase):
             for _,u,v in entries:
                 opacity = next(data[b-1] for t,a,b in chunks(data, u+4, v) if t == 0x3020)
                 self.assertEqual(opacity, 255 if alpha else 0)
+
+    @patch("circuits.ensure_idle")
+    @patch("city_export.ensure_idle")
+    def test_two_digit_checkpoint_icons_and_legacy_start(self, *_):
+        payload = sample()
+        for number in range(3, 12):
+            name = f"cp_{number}"
+            payload["route"].append(name)
+            payload["markers"][name] = [number/4, .08, 2, 0]
+        data = build_city(fixture(), payload)
+        nodes = list(scene(data))
+        meshes = [name for _, kind, name, _ in nodes if kind == "MESH"]
+        self.assertIn("ACP9", meshes)
+        self.assertEqual(meshes[-3:-1], ["RCE10", "RCE11"])
+        self.assertEqual([name for _, kind, name, _ in nodes if kind == "MARK"], payload["route"])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/"urban_2.sb"
+            journal = Path(folder)/"race.start.json"
+            legacy = data.replace(b"RCE10\0", b"ACP10\0").replace(b"RCE11\0", b"ACP11\0")
+            path.write_bytes(legacy)
+            track = Track(path, False)
+            # Even a start already on the line needs the compatibility fix.
+            self.assertTrue(install_city_start(track, journal))
+            self.assertEqual(path.read_bytes(), data)
+            self.assertEqual(len(json.loads(journal.read_text())["undo"]), 2)
+            restore([path], journal)
+            self.assertEqual(path.read_bytes(), legacy)
+            path.write_bytes(data)
+            self.assertFalse(install_city_start(Track(path, False), journal))
+            self.assertFalse(journal.exists())
 
     def test_installed_template_read_only(self):
         path = catalog()["Urban_2"]
