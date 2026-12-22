@@ -343,6 +343,18 @@ def exercise_city(page, ready, capture):
             }
             return 'timeout';
           }
+          // Same inputs at different render rates must yield the same drive.
+          function steering(hz){
+            const car=driver(m,m.xyz,m.markers.Player);
+            for(let i=0;i<hz;i++)car.advance(1/hz,1,.12);
+            const before=car.speed;
+            for(let i=0;i<hz/2;i++)car.advance(1/hz,0,.7,true);
+            if(car.speed>=before||!car.braking||car.yaw>=Math.PI)results.push('Handbrake or steering');
+            for(let i=0;i<hz;i++)car.advance(1/hz,-1,0);
+            if(car.speed>=0)results.push('Reverse');
+            return car.position;
+          }
+          if(steering(30).distanceTo(steering(144))>1e-6)results.push('Frame-dependent handling');
           const normal=simulate(false),fast=simulate(true);
           if(!(fast>0&&fast<normal))results.push([normal,fast]);
         }
@@ -371,7 +383,7 @@ def exercise_city(page, ready, capture):
             peak=Math.max(peak,stunt.position.y);
             if(hit){results.push('Could not land '+hit);break}
           }
-          if(!airborne||peak<2||stunt.position.x<6||stunt.position.y>.62)results.push('Jump short');
+          if(!airborne||stunt.lastJump<=0||stunt.airborne||peak<2||stunt.position.x<6||stunt.position.y>.62)results.push('Jump short');
         }
         const start=m.markers.Player;
         function drive(xyz){
@@ -458,8 +470,15 @@ def exercise_city(page, ready, capture):
         assert [a[0] for a in data["city"]["actors"]] == [["Woman", "Man"], ["Woman", "Man", "Woman"], ["Woman"]][i-1]
         assert len(data["spawn"]) == 4 and len(data["city"]["triangles"]) > 30000
         page.wait_for_function("() => !document.querySelector('#cityQuick').disabled")
-        assert page.inner_text("#drive") == "Drive in RC Cars"
+        assert page.inner_text("#drive") == "Drive in browser"
+        with page.expect_response("**/quick-city") as grid:
+            page.click("#startLine")
+        x, y, z, yaw = data["city"]["markers"]["cp_1"]
+        assert grid.value.request.post_data_json["spawn"] == [x, y + .4, z, yaw]
+        page.wait_for_function("() => !document.querySelector('#drive').disabled")
         if i == 1:
+            page.select_option("#driveMode", "game")
+            assert page.inner_text("#drive") == "Drive in RC Cars"
             for button, expected in [("#drive", data["city"]["markers"]["Player"]),
                                      ("#practice", [-14, 8.68, -6, 0])]:
                 page.select_option("#practicePoint", "2")
@@ -486,7 +505,8 @@ def exercise_city(page, ready, capture):
             assert page.is_visible("#lapTime")
         page.keyboard.press("r")
         page.keyboard.press("Escape")
-        assert page.inner_text("#drive") == "Drive in editor"
+        assert page.inner_text("#drive") == "Drive in browser"
+        assert page.is_hidden("#telemetry")
         if i == 1:
             assert page.locator("#practicePoint option").count() == 9
             for index, name in [(1, "pier"), (2, "warehouse"), (3, "market"), (4, "pipe"), (5, "cellars"),
@@ -507,7 +527,6 @@ def exercise_city(page, ready, capture):
         page.wait_for_function("() => document.querySelector('#rideProgress').value > 0.01")
         page.keyboard.press("Escape")
         assert page.is_hidden("#rideProgress")
-        page.select_option("#driveMode", "game")
     page.click("#sceneMode")
     page.fill("#sceneSearch", "Blue tram")
     page.locator("#sceneTree .label").filter(has_text="Blue tram").click()
@@ -568,6 +587,23 @@ def exercise(page, url):
     page.select_option("#quality", "auto")
     page.keyboard.press("F3")
     assert page.is_hidden("#metrics")
+    page.click("#stockDrive")
+    page.wait_for_function("() => document.querySelector('#cameraMode').textContent.includes('Chase')")
+    capture("browser-drive")
+    page.keyboard.press("c")
+    page.wait_for_function("() => document.querySelector('#cameraMode').textContent.includes('Hood')")
+    page.keyboard.down("w")
+    page.wait_for_function("() => +document.querySelector('#speed').textContent > 0")
+    page.keyboard.up("w")
+    page.keyboard.down("Space")
+    page.wait_for_function("() => document.querySelector('#traction').textContent === 'Handbrake'")
+    page.keyboard.up("Space")
+    page.keyboard.press("c")
+    page.keyboard.press("Backspace")
+    page.wait_for_function("() => +document.querySelector('#speed').textContent === 0")
+    assert page.is_hidden("#toast")
+    page.keyboard.press("Escape")
+    assert page.is_hidden("#telemetry")
     page.click("#terrainMode")
     capture("terrain")
     clip = dict(x=370, y=280, width=660, height=300)

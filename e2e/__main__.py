@@ -66,6 +66,10 @@ def read_log(path):
         return b""
 
 
+class SteamLaunchTimeout(TimeoutError):
+    pass
+
+
 def wait_for_steam_start(exe, script, timeout):
     """Wait for a user-initiated Steam launch. Do not start or activate windows."""
     print("Track ready. Click Play in Steam.", flush=True)
@@ -82,7 +86,7 @@ def wait_for_steam_start(exe, script, timeout):
             except psutil.NoSuchProcess:
                 continue
         time.sleep(.2)
-    raise TimeoutError("Steam launch timed out. Removing the temporary command.")
+    raise SteamLaunchTimeout("Steam launch timed out. Removing the temporary command.")
 
 
 def observe(args, game, report, out):
@@ -210,15 +214,20 @@ def main():
     out = REPORTS / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     out.mkdir(parents=True)
     report = dict(track=args.track, passed=False)
+    exit_code = 1
     try:
         observe(args,GAME,report,out)
         report["passed"] = True
+        exit_code = 0
+    except SteamLaunchTimeout as exc:
+        report["error"] = str(exc)
+        exit_code = 3
     except Exception as exc:
         report["error"] = str(exc)
     finally:
         (out/"result.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
         print(out, json.dumps(report),flush=True)
-    return 0 if report["passed"] else 1
+    return exit_code
 
 
 if __name__=="__main__":

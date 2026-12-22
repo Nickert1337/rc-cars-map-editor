@@ -62,7 +62,16 @@ dialog{background:#142631;border-radius:16px;color:white;border:1px solid #58748
 #practicePoint[hidden]{display:none}
 #lapTime{position:fixed;left:50%;bottom:61px;transform:translateX(-50%);background:#0b1c25ec;color:#ffca4a;font:600 14px/1.5 monospace;padding:7px 13px;border-radius:6px;pointer-events:none}
 body.driving aside,body.driving #viewButtons,body.driving #sceneBar,body.driving #sceneKeys,body.driving #meshInfo,body:not(.driving) #driveKeys{display:none}
-#driveKeys{justify-content:center}
+#driveKeys{justify-content:center;overflow:hidden}
+body.driving #playtest>:not(#stockDrive),body.driving #ride,body.driving #driveMode,body.driving #course{display:none}
+#telemetry{left:18px;bottom:61px;width:202px;padding:12px 16px;pointer-events:none}
+#speed{font:700 29px/1.1 Consolas,monospace;color:#fff}
+#telemetry small{color:var(--dim);margin-left:6px}
+#traction{display:block;color:#86e1cc;font-weight:600;margin-top:6px}
+#speedBar{display:block;width:100%;height:4px;margin-top:8px;accent-color:var(--gold)}
+#cameraMode{font-size:11px;letter-spacing:1.3px;text-transform:uppercase;color:var(--gold);margin-bottom:6px}
+@media(max-width:980px){#driveKeys span:last-child{display:none}#driveKeys{gap:6px}}
+
 #driveKeys i{display:inline-block;width:25px;border-top:3px dashed #ff835b;vertical-align:middle}
 #cityStatus{font-size:12px;color:var(--gold);line-height:1.35}
 #rideProgress{width:100%;height:5px;accent-color:var(--gold)}
@@ -138,7 +147,9 @@ aside.browsing{width:min(330px,38vw)}
   #game{padding:12px}
   #game button{padding:7px 4px;margin-top:4px}
   #game select{padding:5px}
-  #demo p{margin:5px 0}
+  #demo p{margin:4px 0}
+  #demo hr{margin:6px 0}
+  #demo button{padding-block:6px}
 }
 @media(max-width:1100px){#game button{font-size:12px;padding-inline:3px}}
 </style></head>
@@ -232,8 +243,8 @@ aside.browsing{width:min(330px,38vw)}
   <h2>Amsterdam · Example</h2>
   <h3 id="demoTitle"></h3>
   <div id="course"></div>
-  <select id="driveMode" aria-label="Driving engine"><option value="game">RC Cars · native</option><option value="preview">Editor preview</option></select>
-  <button id="drive" class="primary">Drive in RC Cars</button>
+  <select id="driveMode" aria-label="Driving engine"><option value="preview">Browser · local</option><option value="game">RC Cars · native</option></select>
+  <button id="drive" class="primary">Drive in browser</button>
   <button id="handoff" hidden>Start here in RC Cars</button>
   <select id="practicePoint" aria-label="Practice start" hidden></select>
   <button id="practice" hidden></button>
@@ -242,22 +253,27 @@ aside.browsing{width:min(330px,38vw)}
   <p id="driveHint">Drive with WASD · Esc to exit</p>
   <hr><h2>RC Cars · Urban 2</h2>
   <div id="cityStatus" role="status"></div>
+  <button id="startLine" title="Start the installed game at the first gate, without waiting for Steam Play">Start line in RC Cars</button>
   <button id="cityQuick" title="Start a temporary race in the Urban 2 slot. Quit to restore.">Test quick</button>
   <button id="installCity">Export to Urban 2</button>
-  <button id="cityWatch" hidden>Test via Steam</button>
+  <button id="cityWatch" hidden>Watch Steam launch</button>
   <button id="cityRestore" hidden>Restore Urban 2</button>
 </div>
 <div id="playtest"><h2>Playtest</h2>
-<button id="quick" class="primary" aria-describedby="quickHint" title="Temporarily apply current edits and launch RC Cars. Quit to restore." disabled>Test quick</button>
+<button id="stockDrive" class="primary" disabled>Drive in browser</button>
+<button id="quick" aria-describedby="quickHint" title="Temporarily apply current edits and launch RC Cars. Quit to restore." disabled>Test quick</button>
 <div id="quickHint">Start near view center</div>
 <hr>
 <div id="gameStatus" role="status">Checking installation…</div>
 <button id="apply" disabled>Apply to game</button>
-<button id="test" disabled>Test via Steam</button>
+<button id="test" disabled>Watch Steam launch</button>
 <button id="restore" disabled>Restore original</button>
 </div>
 </section>
 <div id="meshInfo" class="panel" hidden><div id="meshName"></div><div id="shapeInfo"></div></div>
+<div id="telemetry" class="panel" hidden>
+<div id="cameraMode"></div><span id="speed">0.0</span><small>units / s</small>
+<progress id="speedBar" max="9" value="0"></progress><span id="traction"></span></div>
 <output id="lapTime" hidden></output>
 <div id="viewButtons"><button id="findMesh">Find mesh</button><button id="spawn">Go to start</button><button id="above">Top view</button></div>
 <dialog id="finder"><h2>Find mesh</h2>
@@ -269,7 +285,7 @@ aside.browsing{width:min(330px,38vw)}
 <p id="renameOriginal"></p><div class="row"><button id="cancelRename" type="button">Cancel</button><button class="primary" type="submit">Rename</button></div></form></dialog>
 <footer id="driveKeys">
 <span><kbd>W S</kbd> Accelerate / reverse</span><span><kbd>A D</kbd> Steer</span>
-<span><kbd>R</kbd> Restart</span><span id="recoverKey"><kbd>Backspace</kbd> Last gate</span><span><kbd>Esc</kbd> Exit</span><span><i></i> Shortcut on minimap</span></footer>
+<span><kbd>Space</kbd> Handbrake</span><span><kbd>C</kbd> Camera</span><span><kbd>R</kbd> Restart</span><span id="recoverKey"><kbd>Backspace</kbd> Last gate</span><span><kbd>Esc</kbd> Exit</span><span id="shortcutKey"><i></i> Shortcut</span></footer>
 <footer id="sceneKeys" hidden>
 <span><kbd>Drag</kbd> Move</span><span><kbd>Ctrl + click</kbd> Multi-select</span><span><kbd>F2</kbd> Rename</span><span><kbd>Esc</kbd> Cancel</span>
 <span><kbd>Ctrl Z / Y</kbd> Undo / redo</span><span><kbd>Right drag</kbd> Look</span><span><kbd>WASD</kbd> Fly</span><span><kbd>Q E</kbd> Down / up</span><span><kbd>F</kbd> Center</span><span><kbd>Wheel</kbd> Zoom</span></footer>
@@ -277,7 +293,8 @@ aside.browsing{width:min(330px,38vw)}
 <span><kbd>Q E</kbd> Down / up</span><span><kbd>Shift</kbd> Faster</span><span><kbd>Wheel</kbd> Forward / back</span><span><kbd>F</kbd> Focus</span></footer>
 <div id="toast">Loading scene…</div>
 <dialog id="guide"><strong>Test your track</strong>
-<p>Choose <strong>RC Cars · native</strong> to start a temporary Urban 2 race in the installed game at Player or a selected section. Open the minimized game from the taskbar. Quit to restore Urban 2. In <strong>Editor preview</strong>, choose <strong>Drive in editor</strong> to steer with WASD or the arrow keys. Press R to reset and Esc to exit. <strong>Preview lap</strong> follows your waypoints and stops at obstacles. Use <strong>Start here in RC Cars</strong> to start a fresh race at your preview position and heading. Press F3 for renderer details. On Canal Loop, orange dashes on the minimap mark shortcuts. Drive through the gates in order to time a lap, or pick a practice start and choose <strong>Drive section</strong>.</p>
+<p><strong>Drive in browser</strong> starts at Player using the current edits. Steer with WASD or the arrow keys. Press Space to slide, C for the hood camera, Backspace to recover at the last gate, R to restart and Esc to exit. Cross the gates in order to time a lap. Orange dashes mark shortcuts. On City courses, select a practice start or use <strong>Preview lap</strong> to follow the route.</p>
+<p><strong>Start line in RC Cars</strong> opens the installed game minimized at the first City gate. An existing export takes priority over the project. Open the game from the taskbar and quit to restore the previous start. Choose <strong>RC Cars · native</strong> for a temporary race at Player or a practice point. Press F3 for renderer details.</p>
 <p>Experimental City export replaces Urban 2 temporarily. <strong>Test quick</strong> uses the camera target and restores after exit. <strong>Export to Urban 2</strong> uses Player and stays installed until you choose Restore. Back up your game and save your project first.</p>
 <p>Fly with WASD and hold the right mouse button to look around. Click the minimap to jump to a location. Press F to fly to the surface under the pointer.</p>
 <p>Select a brush and hold the left mouse button to edit. Turn on Wireframe to see individual vertices. Move shifts terrain horizontally. Coincident vertices move together unless you isolate a mesh.</p>

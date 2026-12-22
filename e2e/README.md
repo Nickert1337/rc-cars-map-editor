@@ -1,6 +1,6 @@
 # RC Cars playtests
 
-**Test via Steam** uses watch mode. It waits for you to start the game through Steam. It never brings a window to the foreground or sends input. Steam or the game can take focus when you choose Play.
+**Watch Steam launch** uses watch mode. It waits for you to start the game through Steam. It never brings a window to the foreground or sends input. Steam or the game can take focus when you choose Play.
 
 ## Test quick
 
@@ -10,9 +10,13 @@ The editor refuses to replace an existing `debug.gm` or applied variant. A backg
 
 ## City courses
 
-City uses the Urban 2 slot. For a passive race check, save the project, back up the original, choose **Export to Urban 2**, then **Test via Steam**. Click Play in Steam. After quitting the race and game, choose **Restore Urban 2**. The HUD check confirms a race started. Inspect the jump, counters, shop and collision behavior manually. The moving shoppers are an editor preview feature.
+City uses the Urban 2 slot. For a passive race check, save the project, back up the original, choose **Export to Urban 2**, then **Watch Steam launch**. Click Play in Steam. After quitting the race and game, choose **Restore Urban 2**. The HUD check confirms a race started. Inspect the jump, counters, shop and collision behavior manually. The moving shoppers are an editor preview feature.
 
-The City race buttons share the same launch path. **Drive in RC Cars** uses Player, **Section in RC Cars** uses a practice point and **Start here in RC Cars** uses the grounded preview car's position and yaw. The editor sends a temporary start with the City scene. The native engine starts a new race. The browser suite intercepts the requests and checks their payloads without launching RC Cars.
+**Start line in RC Cars** uses the first gate's horizontal coordinates and yaw. City gates sit 0.08 units above the road, so the Player pivot is placed 0.4 units above the gate. The command starts the game directly with the same minimized launch request as **Test quick**.
+
+If a City export is already installed, the editor verifies its digest and saves the Player changes separately in `active-variant.start.json`. Quitting restores Player and preserves `active-variant.json` for restoring the original Urban 2 later. If interrupted, keep both files. After quitting RC Cars, the next start-line request or restore action recovers the Player position first. With a free slot, the editor uses a temporary City export.
+
+The other City race buttons share the same launch path. **Drive in RC Cars** uses Player, **Section in RC Cars** uses a practice point and **Start here in RC Cars** uses the grounded preview car's position and yaw. The editor sends a temporary start with the City scene. The native engine starts a new race. The browser suite intercepts the requests and checks their payloads without launching RC Cars.
 
 City **Test quick** uses `Map Urban_2` and restores the original on exit. The headless integration test exercises export and recovery in a temporary directory. It never starts the game.
 
@@ -32,7 +36,7 @@ If the game repeatedly asks for DirectPlay and fails to start, back up `Config.g
 
 ## Start at the selected track
 
-Quit any running race. In the 3D editor, choose **Test via Steam**. To test an edited project, first save and apply it. When **Click Play in Steam** appears, click **Play** in Steam within 120 seconds. Leave the game running and visible until the check finishes. Quit through the game menu and use **Restore original** if you applied a variant.
+Quit any running race. In the 3D editor, choose **Watch Steam launch**. To test an edited project, first save and apply it. When **Click Play in Steam** appears, click **Play** in Steam within 120 seconds. Leave the game running and visible until the check finishes. Quit through the game menu and use **Restore original** if you applied a variant.
 
 You can also run the same check from the repository root.
 
@@ -52,6 +56,6 @@ Replace `Beach_1` with the original slot name, such as `Urban_2` or `Country_3`.
 
 The runner checks for a matching Map command under `debug.gm` and a completed interface load in the game log. The startup file listing alone names every scene. The runner then checks two 1920 × 1080 frames for both gauges, the lap display and a moving clock. A paused or minimized session can time out. These checks do not prove that a particular edit is drivable.
 
-Each run creates a directory under `e2e/runs` with `result.json`, the selected scene digest, a log excerpt if available and a window capture for a recognized race. A successful drive check also saves `after.png`. Exit code 0 indicates success. A failure or skipped drive check returns 1.
+Each run creates a directory under `e2e/runs` with `result.json`, the selected scene digest, a log excerpt if available and a window capture for a recognized race. A successful drive check also saves `after.png`. Exit code 0 indicates success. Exit code 3 means the Steam watcher did not see the game process before the deadline. Other failed or skipped checks return 1.
 
 Run `python -m unittest -v e2e.test_runner` for synthetic checks without starting RC Cars, recording the desktop or sending input.

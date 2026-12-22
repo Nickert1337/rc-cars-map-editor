@@ -48,6 +48,7 @@ class Session:
     def __init__(self, maps, journal):
         self.maps = maps
         self.journal = journal
+        self.start_journal = journal.with_suffix('.start.json')
         self.watcher = None
         self.quick_thread = None
         self.quick_error = None
@@ -68,16 +69,37 @@ class Session:
         test = self.quick_error
         running = self.quick_thread is not None
         if running:
-            test = "Open RC Cars from the taskbar. Quit to restore."
+            test = ("Open RC Cars from the taskbar. Quit to restore Player." if self.start_journal.exists()
+                    else "Open RC Cars from the taskbar. Quit to restore.")
         if self.watcher:
             result = self.watcher.poll()
             running = result is None
             if result is None:
                 test = "Click Play in Steam" if (GAME/"debug.gm").exists() else "Waiting for race"
+            elif result == 3:
+                test = "Steam timed out. RC Cars was not detected within 120 seconds."
             else:
                 test = "Race confirmed" if result == 0 else "Test failed. See e2e/runs."
         return dict(active=active, before=before, city=city, test=test, watching=running,
                     quick=self.quick_thread is not None)
+
+    def start_installed_city(self, key, state, request):
+        """Keep the export installed. Only move Player for this race."""
+        path = self.maps[key]
+        check(key == "Urban_2" and state["active"] == path.name and state["city"]
+              and state["city"] == request.get("installed"), "The installed City track changed.")
+        ensure_idle()
+        if self.start_journal.exists():
+            restore([path], self.start_journal)
+        installed = json.loads(self.journal.read_text(encoding="utf-8"))
+        track = Track(path, False)
+        check(track.digest == installed["after"], "Installed City scene changed. Launch canceled.")
+        first = next(n for n in track.route if track.types[n] == "Gate")
+        x, y, z, yaw = track.values[first]
+        # City gates are 0.08 above the surface. The Player pivot is at 0.48.
+        track.values["Player"] = (x, y + .4, z, yaw)
+        track.validate("Player", track.values["Player"])
+        self.launch(key, track, None, self.start_journal)
 
     def quick_test(self, key, request, city=None):
         path = self.maps[key]
@@ -90,6 +112,11 @@ class Session:
             track.values["Player"] = tuple(spawn)
         else:
             city["markers"]["Player"] = spawn
+            track = None
+        self.launch(key, track, city, self.journal)
+
+    def launch(self, key, track, city, journal):
+        path = self.maps[key]
         ensure_idle()
         script = MapFile(GAME/"debug.gm", key)
         with ExitStack() as cleanup:
@@ -97,15 +124,15 @@ class Session:
             cleanup.callback(script.remove)
             if city is not None or track.terrain or track.values != track.original:
                 if city is not None:
-                    install_city(path, city, self.journal)
+                    install_city(path, city, journal)
                 else:
-                    activate(track, self.journal)
-                journal_id = self.journal.stat()
+                    activate(track, journal)
+                journal_id = journal.stat()
 
                 def undo():
-                    check(self.journal.exists() and os.path.samestat(self.journal.stat(), journal_id),
+                    check(journal.exists() and os.path.samestat(journal.stat(), journal_id),
                           "Recovery file changed. Check the installed track.")
-                    restore([path], self.journal)
+                    restore([path], journal)
 
                 cleanup.callback(undo)
             process = start_game(GAME, minimized=True)
@@ -139,12 +166,17 @@ class Session:
             if name == "restore":
                 check(state["active"] and state["active"] == request.get("active"),
                       "The active track changed. Refresh the editor.")
+                if self.start_journal.exists():
+                    restore(self.maps.values(), self.start_journal)
                 restore(self.maps.values(), self.journal)
             else:
                 key = request["key"]
                 check(key in self.maps, "Unknown track")
                 path = self.maps[key]
-                if name in ("install-city", "quick-city"):
+                if name == "start-installed":
+                    self.watcher = None
+                    self.start_installed_city(key, state, request)
+                elif name in ("install-city", "quick-city"):
                     check(key == "Urban_2" and not state["active"], "Restore the active slot first.")
                     check(not (GAME/"debug.gm").exists(), "A debug.gm file already exists.")
                     check(isinstance(request.get("city"), dict), "Missing City scene.")
@@ -183,6 +215,7 @@ def server(initial=None, *, session=None):
     assets = {"": ROOT/"world.html", "world.js": ROOT/"world.js", "boot.js": ROOT/"boot.js",
               "surfaces.js":ROOT/"surfaces.js", "hierarchy.js":ROOT/"hierarchy.js",
               "city.js":ROOT/"city.js", "city-art.js":ROOT/"city-art.js",
+              "vehicle.js":ROOT/"vehicle.js",
               "city-drive.js":ROOT/"city-drive.js", "canal.js":ROOT/"canal.js",
               "view-batches.js":ROOT/"view-batches.js",
               "mesh-index.js":ROOT/"mesh-index.js", "people.js":ROOT/"people.js",

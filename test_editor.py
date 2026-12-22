@@ -79,6 +79,56 @@ class EditorTests(unittest.TestCase):
             self.assertEqual(self.path.read_bytes(), fixture())
 
     @patch("circuits.ensure_idle")
+    @patch("city_export.ensure_idle")
+    @patch("fly.ensure_idle")
+    @patch("fly.start_game")
+    def test_start_line_preserves_installed_city(self, start, *_):
+        from test_city_export import fixture as slot, sample
+        path = self.path.with_name("urban_2.sb")
+        path.write_bytes(slot())
+        self.session.maps["Urban_2"] = path
+        data = dict(key="Urban_2", installed="City_2.sb")
+        with patch("fly.GAME", path.parent):
+            self.post("install-city", key="Urban_2", city=sample())
+            export = path.read_bytes()
+            journal = self.session.journal.read_bytes()
+            with self.assertRaises(HTTPError):
+                self.post("start-installed", key="Urban_2", installed="City_1.sb")
+            start.assert_not_called()
+            quit_game = threading.Event()
+            start.return_value.wait.side_effect = lambda: 0 if quit_game.wait(10) else 1
+            try:
+                status = self.post("start-installed", **data)
+                worker = self.session.quick_thread
+                self.assertTrue(status["quick"])
+                car = Track(path, False).values["Player"]
+                self.assertEqual((car[0], car[2], car[3]), (1, -3, 180))
+                self.assertAlmostEqual(car[1], .48)
+                self.assertTrue(self.session.start_journal.exists())
+                self.assertEqual(self.session.journal.read_bytes(), journal)
+                self.assertEqual((path.parent/"debug.gm").read_bytes(), b"Map Urban_2\r\n")
+                start.assert_called_once_with(path.parent, minimized=True)
+            finally:
+                quit_game.set()
+            worker.join(3)
+            self.assertEqual(path.read_bytes(), export)
+            self.assertFalse(self.session.start_journal.exists())
+            start.side_effect = OSError("Launch failed")
+            with self.assertRaises(HTTPError):
+                self.post("start-installed", **data)
+            self.assertEqual(path.read_bytes(), export)
+            self.assertEqual(self.session.journal.read_bytes(), journal)
+            self.assertFalse(self.session.start_journal.exists() or (path.parent/"debug.gm").exists())
+            # Simulate closing Python before the temporary start was undone.
+            from circuits import activate
+            interrupted = Track(path, False)
+            interrupted.values["Player"] = (1, .48, -3, 180)
+            activate(interrupted, self.session.start_journal)
+            self.assertNotEqual(path.read_bytes(), export)
+            self.post("restore", active=path.name)
+            self.assertEqual(path.read_bytes(), slot())
+
+    @patch("circuits.ensure_idle")
     def test_project_and_restore(self, idle):
         obj = Track(self.path).project()
         obj["changes"]["Player"] = [2, 1, 3, 45]
@@ -105,6 +155,8 @@ class EditorTests(unittest.TestCase):
             self.assertNotIn("--launch", args)
             with self.assertRaises(HTTPError):
                 self.post("watch")
+            start.return_value.poll.return_value = 3
+            self.assertIn("120 seconds", self.session.status()["test"])
             start.return_value.poll.return_value = 0
             self.assertEqual(self.session.status()["test"], "Race confirmed")
 

@@ -1,4 +1,5 @@
 import * as T from './three.module.min.js';
+import {vehicle} from './vehicle.js';
 
 const vec=(...a)=>new T.Vector3(...a);
 const cell=x=>Math.floor(x/2);
@@ -58,7 +59,10 @@ export function cityCollision(model,xyz,crowd=null){
       // raised decks and separate props in the narrow-phase collision test.
       if(face.road&&face.up>.84&&face.min<height+.23&&!air)continue;
       read(face.i);
-      if(bounds.intersectsTriangle(tri))return {hit:face.name};
+      if(bounds.intersectsTriangle(tri)){
+        const wall=Math.abs(face.up)<.3?tri.getNormal(vec()).setY(0).normalize():null;
+        return {hit:face.name,wall};
+      }
     }
     return {floor};
   }
@@ -125,7 +129,7 @@ export function shoppers(model,xyz){
 // Follow slopes and carry takeoff velocity across a gap. Substeps are shared
 // by the lap camera and manual drive so both use the same landing test.
 export function suspension(probe){
-  let vy=0,airborne=false;
+  let vy=0,airborne=false,launchHeight=0;
   return function step(x,y,z,dt){
     if(!airborne){
       const next=probe(x,y,z);
@@ -134,7 +138,7 @@ export function suspension(probe){
         return next;
       }
       if(next.hit!=='Edge of road'||vy<.4)return next;
-      airborne=true;
+      airborne=true;launchHeight=y;
     }
     const height=y+vy*dt-4.905*dt*dt;
     vy-=9.81*dt;
@@ -144,55 +148,36 @@ export function suspension(probe){
       airborne=false;vy=0;
       return {floor:next.floor};
     }
-    return height<-.13?{hit:'Missed jump. Press R to reset'}:{floor:height,airborne};
+    return height<launchHeight-5?{hit:'Missed jump. Press R to reset',missed:true}:{floor:height,airborne};
   };
 }
 
 export function driver(model,xyz,player,crowd=null){
   const probe=cityCollision(model,xyz,crowd),step=suspension(probe);
   const position=vec().fromArray(player);
-  let airborne=false,speed=0,angle=T.MathUtils.degToRad(player[3]);
   const start=probe(position.x,position.y-.4,position.z);
   if(start.hit)throw Error('Start blocked by '+start.hit+'. Move Player onto open ground.');
   position.y=start.floor;
-  function advance(dt,gas,steer){
-    crowd?.walk(dt);
-    speed=T.MathUtils.clamp(speed+gas*dt*6,-3.6,9);
-    speed*=Math.exp(-dt*(gas ? .43 : 2.9));
-    angle-=steer*dt*Math.sign(speed)*Math.min(2.6,Math.abs(speed)*1.6);
-    // Small steps stop a fast car crossing a thin fence between frames.
-    const steps=Math.max(1,Math.ceil(Math.abs(speed*dt)/.055));
-    for(let i=0;i<steps;i++){
-      const delta=speed*dt/steps;
-      const x=position.x+Math.sin(angle)*delta,z=position.z+Math.cos(angle)*delta;
-      const next=step(x,position.y,z,dt/steps);
-      if(next.hit){speed=0;return next.hit}
-      airborne=!!next.airborne;
-      position.set(x,next.floor,z);
-    }
-  }
+  const car=vehicle(position,T.MathUtils.degToRad(player[3]),probe.ground,step,crowd);
   function spawn(){
-    if(airborne)return null;
+    if(car.airborne)return null;
     const {x,y,z}=position,contact=probe(x,y,z);
     if(contact.hit||Math.abs(y-contact.floor)>.05)return null;
-    const yaw=Math.atan2(Math.sin(angle),Math.cos(angle));
+    const yaw=Math.atan2(Math.sin(car.yaw),Math.cos(car.yaw));
     return [x,contact.floor+.48,z,T.MathUtils.radToDeg(yaw)];
   }
-  function view(camera,buggy){
-    if(!buggy){
-      camera.position.copy(position);camera.position.y+=.59;
-      camera.rotation.set(-.073,angle+Math.PI,0,'YXZ');
+  function view(camera,buggy,hood=false){
+    const {yaw:angle,pitch,roll}=car;
+    if(!buggy||hood){
+      if(buggy)buggy.visible=false;
+      camera.position.copy(position);camera.position.y+=.49+car.heave;
+      camera.rotation.set(pitch*.72-.073,angle+Math.PI,-roll*.4,'YXZ');
       return;
     }
     const dx=Math.sin(angle),dz=Math.cos(angle);
-    const floor=(along,across)=>{
-      const y=probe.ground(position.x+dx*along+dz*across,position.y,position.z+dz*along-dx*across);
-      return Number.isFinite(y)?y:position.y;
-    };
-    const pitch=airborne?0:Math.atan((floor(.28,0)-floor(-.28,0))/.56);
-    const roll=airborne?0:Math.atan((floor(0,.2)-floor(0,-.2))/.4);
-    buggy.position.copy(position);
+    buggy.position.copy(position);buggy.position.y+=car.heave;
     buggy.rotation.set(-pitch,angle,roll,'YXZ');
+    buggy.userData.pose(car);
     // Bring the camera forward under counters and when backing up against a wall.
     let arm=0;
     for(let i=1;i<=12;i++){
@@ -205,7 +190,7 @@ export function driver(model,xyz,player,crowd=null){
     camera.position.copy(position).add(vec(-dx*arm,.46+arm*((model.district?.19:.29)-.6*pitch),-dz*arm));
     camera.rotation.set((model.district?-.091:-.185)+pitch*.6,angle+Math.PI,0,'YXZ');
   }
-  return {advance,view,position,spawn};
+  return Object.assign(car,{view,spawn});
 }
 
 // The chase car is a view aid. It is independent of the scene and export.
@@ -223,12 +208,19 @@ export function chaseCar(){
   block(0,.303,-.023,.244,.029,.21,red);
   block(0,.32,-.023,.056,.008,.21,white);
   block(0,.297,-.298,.469,.036,.13,black).rotation.x=.12;
+  const wheels=[],lamps=[];
   for(const s of [-1,1]){
     block(s*.14,.249,-.265,.028,.09,.03,black);
-    block(s*.12,.174,-.275,.077,.022,.015,0xff9632);
+    lamps.push(block(s*.12,.174,-.275,.077,.022,.015,0xff9632));
     for(const z of [-.198,.198]){
-      add(new T.CylinderGeometry(.116,.116,.122,14),black,s*.231,.116,z).rotation.z=Math.PI/2;
-      add(new T.CylinderGeometry(.061,.061,.126,10),0xd6c6ab,s*.231,.116,z).rotation.z=Math.PI/2;
+      const wheel=new T.Group();
+      wheel.position.set(s*.231,.116,z);
+      car.add(wheel);wheels.push(wheel);
+      for(const [r,w,color] of [[.116,.122,black],[.061,.126,0xd6c6ab]]){
+        const tyre=add(new T.CylinderGeometry(r,r,w,16),color,0,0,0);
+        tyre.rotation.z=Math.PI/2;wheel.add(tyre);
+      }
+      wheel.add(block(s*.064,0,0,.005,.014,.1,black));
       block(s*.175,.161,z-.07,.023,.132,.026,0xff8a15).rotation.z=s*.37;
     }
   }
@@ -237,6 +229,14 @@ export function chaseCar(){
   const shadow=add(new T.CircleGeometry(.33,18),black,0,.019,0);
   shadow.rotation.x=-Math.PI/2;
   shadow.material.transparent=true;shadow.material.opacity=.45;
+  car.userData.pose=state=>{
+    wheels.forEach((wheel,i)=>{
+      wheel.rotation.set(state.spin,wheel.position.z>0?-state.steering*.39:0,0,'YXZ');
+      wheel.position.y=.116+state.wheels[i]-state.heave;
+    });
+    for(const light of lamps)light.material.emissive.setHex(state.braking?0xff2914:0x540900);
+    shadow.visible=!state.airborne;
+  };
   return car;
 }
 

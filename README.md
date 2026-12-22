@@ -57,7 +57,7 @@ Layout 9 closes the [gap beside the warehouse arch](docs/screenshots/canal-m013.
 
 The road has uneven cobbles, drainage channels, staggered rises, banked turns and dirt ruts. Both the exported collision geometry and the editor use the new surface. The [Canal material atlas](art/README.md) supplies paving, brick, oak and stone.
 
-**Drive in RC Cars** launches the installed game at Player. Read [Driving controls](#driving-controls) before starting a race. For an in-browser lap, select **Editor preview** and **Drive in editor**. The prototype follows a 590-unit route through 11 gates with about eight units of elevation change. The clock starts at the first gate. The white ring on the minimap marks the next gate. Return through the start after gate 11 to record a lap. Press **Backspace** to recover at the last gate with the clock running, **R** to restart or **Esc** to fly again.
+Choose **Drive in browser** to try your edits immediately. For the installed game, see [Driving controls](#driving-controls). The prototype follows a 590-unit route through 11 gates with about eight units of elevation change. The clock starts at the first gate. The white ring on the minimap marks the next gate. Return through the start after gate 11 to record a lap. Press **Backspace** to recover at the last gate with the clock running, **R** to restart or **Esc** to fly again.
 
 The continuous main route needs no jump. Orange dashes on the minimap show three optional cuts. They rejoin the course before the next gate.
 
@@ -85,9 +85,27 @@ The practice menu, chase buggy, lap clock and shortcut hints are editor aids. Th
 
 ### Driving controls
 
-**RC Cars · native** is the default for City examples. Back up Urban 2 before testing and quit any running game. **Drive in RC Cars** uses the current Player marker. **Section in RC Cars** uses the selected practice start. Both include unsaved edits, temporarily replace Urban 2 and request a minimized game window. Open RC Cars from the taskbar and quit the game to restore the original. The editor and the game run in separate windows.
+**Drive in browser** starts at Player on both installed tracks and City projects. This is the default mode. It uses your current terrain and markers, including unsaved edits, without launching Steam or changing the installed scene. You can also drive the open project while its City export occupies Urban 2.
 
-Select **Editor preview** for a local test. **Drive in editor** starts at Player. Use **WASD** or the arrow keys to accelerate, brake, reverse and turn. **R** resets to your current start or practice point. **Esc** returns to free flight. The driving preview uses a simplified car, gravity, collision checks against the edited geometry and shoppers walking across the route. RC Cars has its own physics.
+| Key | Action |
+| --- | --- |
+| W / S or ↑ / ↓ | Accelerate, brake and reverse |
+| A / D or ← / → | Steer |
+| Space | Handbrake and slide |
+| C | Switch between chase and hood views |
+| Backspace | Recover at the last gate during a timed run |
+| R | Restart at Player or the selected practice point |
+| Esc | Return to your editing view |
+
+![Driving an installed course in the browser](docs/screenshots/browser-drive.png)
+
+The browser runs its own vehicle model at 120 simulation steps per second. It samples four wheel heights, models sideways grip, follows slopes and carries launch velocity across gaps. The readout shows speed in scene units per second, jump time and collisions. The driver checks edited solid meshes, collision shapes and City shoppers. Installed tracks' dynamic instances remain editor markers. Handling, contacts and timing can differ from RC Cars. Use the installed game for final validation.
+
+**Start line in RC Cars** starts an actual City race directly at the first gate, aligned with its heading. Back up Urban 2 first and quit any running game. Open the minimized window from the taskbar. Quit the game to finish the test.
+
+- With a City export installed, this uses **the installed version**, even if the open project differs. Only Player moves temporarily. Quitting restores that position and leaves the export installed.
+- With Urban 2 free, the editor temporarily exports the current City project, including unsaved edits. Quitting restores Urban 2.
+- For a different starting point with Urban 2 free, select **RC Cars · native**. **Drive in RC Cars** uses Player. **Section in RC Cars** uses the practice start. Both launch minimized and restore the slot on exit.
 
 During a preview, **Start here in RC Cars** starts a fresh race at the car's current ground position and heading. Land first. The launch leaves your project start unchanged. The game initializes its own speed, lap counter and NPCs.
 
@@ -98,7 +116,7 @@ During a preview, **Start here in RC Cars** starts a fresh race at the car's cur
 The export is experimental. Back up Urban 2, save your project and quit RC Cars first. The editor uses the installed **Urban 2** slot for one City at a time. Keep `active-variant.json` until the original has been restored.
 
 - **Test quick** temporarily exports your edits and requests a minimized race. Hover over the button to inspect the proposed start. If the camera has no usable target, City uses Player. Quit the game to restore Urban 2 automatically.
-- **Export to Urban 2** installs the current scene until you restore it. Choose **Test via Steam** and follow the [Steam setup](e2e/README.md), or select Urban 2 in the game. Quit RC Cars, then choose **Restore Urban 2**. If the editor has been closed, reopen it from the same directory and use **Restore original**.
+- **Export to Urban 2** installs the current scene until you restore it. Choose **Watch Steam launch** and follow the [Steam setup](e2e/README.md), or select Urban 2 in the game. Quit RC Cars, then choose **Restore Urban 2**. If the editor has been closed, reopen it from the same directory and use **Restore original**.
 
 The export includes solid meshes, the collision grid, game material references, lighting, Player and the route. Current City layouts reference the installed `Man` and `Woman` actors. The editor loads their beach outfits from `RCCarsDB/people.sb` and the local texture library. The in-editor walk and collision bounds are approximations. The export only places native instances. Older saved layouts keep their original static figures. The original slot supplies sounds and shortcut metadata. The exporter does not rebuild AI splines or the minimap. Lighting and signs can look different in RC Cars. The automated checks verify the scene file and recovery. Confirm driving and appearance in the game before relying on an export.
 
@@ -172,7 +190,7 @@ The editor requests a minimized window without activation. The game or Steam can
 ### Apply a variant manually
 
 1. Save your project, quit RC Cars and choose **Apply to game**. Confirm the track name.
-2. Start a normal race on that track, or follow the [Steam playtest setup](e2e/README.md) and choose **Test via Steam**. Click **Play** yourself when prompted. The editor waits in the background.
+2. Start a normal race on that track, or follow the [Steam playtest setup](e2e/README.md) and choose **Watch Steam launch**. Click **Play** yourself when prompted. The editor waits in the background.
 3. Quit RC Cars through its menu and choose **Restore original**. Restore before editing another variant, updating the game or verifying files through Steam.
 
 Keep `active-variant.json` in the editor directory until restoration succeeds. It contains the recovery data for the one active variant. Closing the editor leaves that variant installed. Reopen the same editor folder to restore it. If the scene has changed externally, keep your backup and recovery file and investigate before applying anything else.

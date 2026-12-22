@@ -319,6 +319,8 @@ function remake(){
   surfaceLoad?.abort();surfaces?.dispose();surfaces=null;people?.dispose();people=null;
   $('demo').hidden=!model.demo;$('playtest').hidden=!!model.demo;
   $('demoTitle').textContent=model.demo||'';
+  $('driveMode').value='preview';
+  $(model.demo?'cityQuick':'quick').before($('startLine'));
   $('practicePoint').hidden=!model.starts;
   $('practicePoint').replaceChildren(...(model.starts||[]).map(([name],i)=>new Option(name,String(i))));
   $('practice').hidden=!model.practice;
@@ -796,10 +798,10 @@ window.addEventListener('keydown',e=>{
   if(car){
     if(e.target===$('practicePoint')&&e.code!=='Escape'&&e.code!=='KeyR')return;
     if(e.code==='Escape')stopRide();
+    else if(e.code==='KeyC'&&!e.repeat)hood=!hood;
     else if(e.code==='KeyR'&&!e.repeat)startDrive(practice);
     else if(e.code==='Backspace'&&clock&&!e.repeat){
-      const [x,y,z,angle]=gatePositions[lastGate];
-      try{car=driver(model,xyz,[x,y+.4,z,angle],crowd);keys.clear()}
+      try{car=driver(model,xyz,recovery,crowd);keys.clear()}
       catch(error){notice(error.message)}
     }
     else keys.add(e.code);
@@ -887,7 +889,8 @@ function previewStart(){
   $('target').style.left=screen?(50+50*screen.x)+'%':'50%';
   $('target').style.top=screen?(50-50*screen.y)+'%':'50%';
   if(model?.demo&&(sending||state.watching||state.active))return;
-  $(model?.demo?'cityStatus':'quickHint').textContent=!show?'Start near view center':fallback?'Using Player start':!start?'Aim at open ground':
+  const hint=model?.demo?'Opens minimized':'Start near view center';
+  $(model?.demo?'cityStatus':'quickHint').textContent=!show?hint:fallback?'Using Player start':!start?'Aim at open ground':
     back?'Moved '+back.toFixed(1)+' back for clearance':
     'X '+start[0].toFixed(1)+'  Z '+start[2].toFixed(1)+'  ·  '+Math.round(start[3])+'°';
 }
@@ -904,6 +907,11 @@ function updateGame(){
   $('cityWatch').disabled=$('cityRestore').disabled=busy||sending||state.watching;
   $('cityQuick').disabled=$('installCity').disabled=busy||sending||state.watching||active;
   $('ride').disabled=busy||sending||state.watching;
+  $('stockDrive').disabled=!model||$('ride').disabled;
+  $('startLine').hidden=!(model?.demo||state.city);
+  $('startLine').disabled=$('ride').disabled||active&&!state.city;
+  $('startLine').title=active?'Launch the installed City export at its first gate. Quit to restore Player.':
+    'Temporarily export this project and launch at the first gate. Quit to restore Urban 2.';
   $('driveMode').disabled=!!car||$('ride').disabled;
   $('handoff').disabled=$('ride').disabled||active;
   $('drive').disabled=$('practice').disabled=$('ride').disabled||active&&$('driveMode').value==='game';
@@ -936,8 +944,8 @@ async function syncState(){
 async function command(name,requestedStart){
   if(sending||busy||state.watching)return;
   const city=!!model?.demo;
-  if(city&&!['install-city','quick-city','restore','watch'].includes(name))return;
-  const quick=name==='quick'||name==='quick-city';
+  if(city&&!['start-installed','install-city','quick-city','restore','watch'].includes(name))return;
+  const installed=name==='start-installed',quick=name==='quick'||name==='quick-city';
   const spawn=quick?(requestedStart??quickSpawn()?.start):undefined;
   if(quick&&!spawn){notice('Aim the center of the view at open ground with room for the car and a clear path ahead.');return}
   if(name==='quick-city'){
@@ -952,6 +960,7 @@ async function command(name,requestedStart){
   sending=true;updateStatus();
   try{
     const data={key:city?'Urban_2':current,active:state.active,spawn};
+    if(installed)data.installed=state.city;
     if(city&&(quick||name==='install-city'))data.city=exportCity(model,xyz,project.changes);
     if(!city&&(quick||name==='apply'))data.project=snapshot();
     const res=await fetch(name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
@@ -959,9 +968,9 @@ async function command(name,requestedStart){
     if(!res.ok)throw Error(response.error);
     state=response;
     if(name==='restore'&&reload&&activeKey)await load(activeKey);
-    if(name==='watch'||quick){
+    if(name==='watch'||quick||installed){
       await syncState();
-      if(quick&&state.quick)notice('Open RC Cars from the taskbar. Quit to restore the track.',6000);
+      if((quick||installed)&&state.quick)notice(state.test||'Open RC Cars from the taskbar.',6000);
     }
     else if(name==='install-city')notice(model.demo+' installed. Play Urban 2, then quit to restore.',6000);
     else notice(name==='apply'?'Track applied. Quit the game before restoring.':'Original track restored.');
@@ -999,15 +1008,18 @@ $('radius').oninput=$('power').oninput=sliders;
 $('solid').onchange=()=>hot=true;
 for(const btn of document.querySelectorAll('[data-tool]'))btn.onclick=()=>selectTool(btn.dataset.tool);
 let last=0,mapTime=0,painted=false,course,riding=false,distance=0;
+let hood=false,editView=null;
 let car=null,probe=null,floorY=0,crowd=null,practice=false,clock=null;
-let gatePositions=[],nextGate=0,lastGate=0;
+let gatePositions=[],nextGate=0,recovery=null;
 const gateFrame=new T.Line(new T.BufferGeometry().setFromPoints([
   vec(-1.9,0,0),vec(-1.9,1.54,0),vec(1.9,1.54,0),vec(1.9,0,0)
 ]),new T.LineBasicMaterial({color:0xffcb43}));
 gateFrame.visible=false;
 scene.add(gateFrame);
 function aimGate(index){
-  lastGate=Math.max(0,index-1);
+  // Some installed gates are suspended above the road. Remember where
+  // the tyres crossed instead of treating the gate pivot as a spawn.
+  recovery=car.spawn()??(index?recovery:marker('Player'));
   nextGate=index%gatePositions.length;
   const [x,y,z,angle]=gatePositions[nextGate];
   gateFrame.position.set(x,y,z);
@@ -1030,6 +1042,12 @@ function stopRide(){
   if(!riding&&!car)return;
   buggy.visible=gateFrame.visible=false;clock=null;$('lapTime').hidden=true;
   document.body.classList.remove('driving');
+  $('telemetry').hidden=true;
+  $('stockDrive').textContent='Drive in browser';
+  if(editView){
+    camera.position.copy(editView.position);camera.rotation.copy(editView.rotation);
+    editView=null;
+  }
   if(crowd){crowd=null;poseShoppers()}
   riding=false;car=null;probe=null;keys.clear();hot=true;
   driveControls();
@@ -1038,14 +1056,19 @@ function stopRide(){
 }
 function driveControls(){
   const native=$('driveMode').value==='game';
-  $('drive').textContent=native?'Drive in RC Cars':'Drive in editor';
+  $('drive').textContent=native?'Drive in RC Cars':'Drive in browser';
   $('practice').textContent=native?'Section in RC Cars':model.practice?.label||'Drive section';
   $('driveHint').textContent=native?'Opens minimized · Quit to restore Urban 2':'Drive with WASD · Esc to exit';
   $('handoff').hidden=true;
   $('driveMode').disabled=busy||sending||state.watching;
 }
 $('driveMode').onchange=()=>{driveControls();updateGame()};
-$('drive').onclick=()=>car?stopRide():startDrive(false);
+$('drive').onclick=$('stockDrive').onclick=()=>car?stopRide():startDrive(false);
+$('startLine').onclick=()=>{
+  if(state.active){command('start-installed');return}
+  const [x,y,z,angle]=marker(model.route.find(n=>model.types[n]==='Gate'));
+  command('quick-city',[x,y+.4,z,angle]);
+};
 $('practice').onclick=()=>startDrive(true);
 $('handoff').onclick=()=>{
   if(!car)return;
@@ -1054,32 +1077,34 @@ $('handoff').onclick=()=>{
   command('quick-city',start);
 };
 function startDrive(stunt){
-  if(!model?.demo||busy||sending||state.watching)return;
+  if(!model||busy||sending||state.watching)return;
   const selectedStart=model.starts?.[Number($('practicePoint').value)];
   const start=stunt?(selectedStart?.[1]||model.practice.start):marker('Player');
-  if($('driveMode').value==='game'){
+  if(model.demo&&$('driveMode').value==='game'){
     if(!state.active)command('quick-city',start);
     return;
   }
   stopRide();finish();keys.clear();hierarchy.clear();selectTool('scene');
-  const actors=model.shoppers.length?shoppers(model,xyz):null;
+  const actors=model.shoppers?.length?shoppers(model,xyz):null;
   practice=stunt;
   try{car=driver(model,xyz,start,actors);crowd=actors}
   catch(error){notice(error.message);return}
-  if(model.shortcuts){
-    document.body.classList.add('driving');
-    $('recoverKey').hidden=practice;
-    if(!practice){
-      gatePositions=model.route.filter(n=>model.types[n]==='Gate').map(marker);
-      clock=lapClock(gatePositions);
-      aimGate(0);
-    }
-    $('lapTime').hidden=false;
-    $('lapTime').textContent=practice?'Practice · '+$('practicePoint').selectedOptions[0].text:'Cross the start line';
+  editView={position:camera.position.clone(),rotation:camera.rotation.clone()};
+  document.body.classList.add('driving');
+  $('shortcutKey').hidden=!model.shortcuts;
+  $('recoverKey').hidden=practice;
+  if(!practice){
+    gatePositions=model.route.filter(n=>model.types[n]==='Gate').map(marker);
+    clock=lapClock(gatePositions);
+    aimGate(0);
   }
+  $('lapTime').hidden=false;
+  $('lapTime').textContent=practice?'Practice · '+($('practicePoint').selectedOptions[0]?.text||model.practice.label):'Cross the start line';
+  $('telemetry').hidden=false;
+  $('stockDrive').textContent='Stop driving';
   canvas.focus();route.visible=false;
   $('drive').textContent='Stop driving';
-  $('driveMode').disabled=true;$('handoff').hidden=false;
+  $('driveMode').disabled=true;$('handoff').hidden=!model.demo;
   $('driveHint').textContent='WASD · R reset · Esc exit';
 };
 $('ride').onclick=()=>{
@@ -1118,7 +1143,7 @@ function ride(dt){
 }
 function frame(time){
   requestAnimationFrame(frame);
-  const dt=clamp((time-last)/1000,0,.06);last=time;
+  const dt=clamp((time-last)/1000,0,car ? .25 : .06);last=time;
   if(!model||busy)return;
   if(riding)ride(dt);
   else if(!car&&!hot&&!keys.size&&!drag){
@@ -1133,11 +1158,19 @@ function frame(time){
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
   if(car){
     const hit=car.advance(dt,axis('KeyW','KeyS')||axis('ArrowUp','ArrowDown'),
-      axis('KeyD','KeyA')||axis('ArrowRight','ArrowLeft'));
+      axis('KeyD','KeyA')||axis('ArrowRight','ArrowLeft'),keys.has('Space'));
     if(crowd)poseShoppers();
-    car.view(camera,model.shortcuts?buggy:null);
+    car.view(camera,buggy,hood);
+    const mode=buggy.visible?'Chase':'Hood';
+    const contact=hit?'Blocked · '+hit:car.airborne?'Air · '+car.airTime.toFixed(2)+' s':
+      keys.has('Space')?'Handbrake':car.braking?'Braking':car.speed<-.01?'Reverse':
+      car.lastJump?'Ground · Last jump '+car.lastJump.toFixed(2)+' s':'Ground';
+    for(const [id,value] of [['speed',Math.abs(car.speed).toFixed(1)],['traction',contact],['cameraMode','Browser / '+mode]]){
+      if($(id).textContent!==value)$(id).textContent=value;
+    }
+    $('speedBar').value=Math.abs(car.speed);
     if(clock){
-      const lap=clock(car.position,dt);
+      const lap=clock(car.position,car.elapsed);
       if(nextGate!==lap.index%gatePositions.length)aimGate(lap.index);
       if(lap.index)$('lapTime').textContent=lap.elapsed.toFixed(2)+' s · '+lap.index+'/'+gatePositions.length+' gates'+
         (lap.previous===null?'':' · Last '+lap.previous.toFixed(2)+' s');
