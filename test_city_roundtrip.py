@@ -44,7 +44,9 @@ class CityRoundTrip(unittest.TestCase):
             path.write_bytes(original)
             session = Session({"Urban_2": path}, path.with_suffix(".json"))
             initial = dict(track="City_1.sb", source="City_1-layout-9", version=2)
-            with server(initial, session=session) as httpd, patch("fly.GAME", path.parent):
+            # Both HTTP commands target the private fixture, even during a live playtest.
+            with (server(initial, session=session) as httpd, patch("fly.GAME", path.parent),
+                  patch("city_export.ensure_idle"), patch("circuits.ensure_idle")):
                 thread = threading.Thread(target=httpd.serve_forever, daemon=True)
                 thread.start()
                 try:
@@ -60,12 +62,17 @@ class CityRoundTrip(unittest.TestCase):
                             page.select_option("#track", key)
                         page.wait_for_function("""key => document.querySelector('#track').value === key &&
                             document.querySelector('#textureStatus').textContent.includes('textures loaded')""", arg=key)
-                        route = page.evaluate("async key => (await import('./city.js')).makeCity(key).route", key)
+                        route = page.evaluate("""async key => {
+                            const model = (await import('./city.js')).makeCity(key);
+                            return model.route.map(n => model.markers[n]);
+                        }""", key)
                         with page.expect_response("**/install-city") as result:
                             page.click("#installCity")
                         self.assertTrue(result.value.ok, result.value.status)
                         self.assertEqual(session.status()["city"], key+".sb")
-                        self.assertEqual(Track(path, False).route, route)
+                        track = Track(path, False)
+                        self.assertLessEqual(sum(track.types[n] == "Gate" for n in track.route), 7)
+                        np.testing.assert_allclose([track.values[n] for n in track.route], route, atol=1e-5)
                         data = path.read_bytes()
                         actors, materials = [], set()
                         preview = canal_materials() if key == "City_1" else b""

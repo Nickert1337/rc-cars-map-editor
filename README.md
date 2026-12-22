@@ -103,7 +103,7 @@ The browser runs its own vehicle model at 120 simulation steps per second. It sa
 
 **Start line in RC Cars** starts an actual City race directly at the first gate, aligned with its heading. Back up Urban 2 first and quit any running game. Open the minimized window from the taskbar. Quit the game to finish the test.
 
-- With a City export installed, this uses **the installed version**, even if the open project differs. The start is temporary. For older exports the editor also renames incompatible checkpoint icon meshes for this race. Quitting restores the exact installed export.
+- With a City export installed, this uses **the installed version**, even if the open project differs. The start is temporary. The editor also adapts older checkpoint lists and icons for this race. Quitting restores the exact installed export.
 - With Urban 2 free, the editor temporarily exports the current City project, including unsaved edits. Quitting restores Urban 2.
 - For a different starting point with Urban 2 free, select **RC Cars · native**. **Drive in RC Cars** uses Player. **Section in RC Cars** uses the practice start. Both launch minimized and restore the slot on exit.
 
@@ -113,7 +113,7 @@ During a preview, **Start here in RC Cars** starts a fresh race at the car's cur
 
 ### Try a City export
 
-Older City exports can crash at `0x00493280` while loading the tenth checkpoint icon. **Start line in RC Cars** handles this automatically for the duration of a race. For direct launches from Steam, restore Urban 2 and export the project again with this version first. The new export keeps all route markers and gives icons from number ten onward ordinary mesh names. Their in-game highlighting may differ.
+Older City exports can crash at `0x00493280` on icon `ACP10` or stop in the console with `TOO MANY CHECKPOINTS` and map error 40. New exports use up to seven race gates and retain the other positions as route waypoints. The browser keeps the full gate list. **Start line in RC Cars** converts old exports temporarily. To launch directly from Steam, restore Urban 2 and export again with this version first.
 
 The export is experimental. Back up Urban 2, save your project and quit RC Cars first. The editor uses the installed **Urban 2** slot for one City at a time. Keep `active-variant.json` until the original has been restored.
 

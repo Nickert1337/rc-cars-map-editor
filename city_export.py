@@ -58,6 +58,21 @@ def validate_markers(payload):
     return groups
 
 
+# Seven gates fit the native courses. Keep all route coordinates, including
+# the first gate, by turning redundant gates into ordinary child waypoints.
+NATIVE_GATES = 7
+ICON_GROUP = "NOSHDW_LM0_NC_TRANSP255B_CPP"
+
+
+def native_groups(groups):
+    result = [list(group) for group in groups]
+    while len(result) > NATIVE_GATES:
+        # Merge the two shortest adjacent groups. Never merge across the start.
+        i = min(range(1, len(result)), key=lambda j: len(result[j-1])+len(result[j]))
+        result[i-1].extend(result.pop(i))
+    return result
+
+
 def geometry(payload):
     xyz = checked_array(payload["xyz"], 3, 350000, 256)
     uv = checked_array(payload["uv"], 2, len(xyz), 1000)
@@ -137,12 +152,12 @@ class Writer:
         with self.node("FOLD", "Checkpoints"):
             self.width()
             self.field(0x307b, b"0000")
-            for gate, *waypoints in groups:
-                with self.node("MARK", gate):
+            for i, (gate, *waypoints) in enumerate(groups, 1):
+                with self.node("MARK", f"cp_{i}"):
                     self.width()
                     self.transform(markers[gate])
-                    for point in waypoints:
-                        with self.node("MARK", point):
+                    for j, point in enumerate(waypoints, 1):
+                        with self.node("MARK", f"cp_{i}_{j}"):
                             self.width()
                             self.transform(markers[point])
 
@@ -384,12 +399,6 @@ def city_objects(writer, grid, payload, buffers, ids, normals, cells):
     return index
 
 
-def icon_name(number):
-    # The native loader crashes at ACP10 (0x00493280). Keep the geometry
-    # and cp_N markers, but give later icon meshes ordinary, equal-length names.
-    return f"ACP{number}" if number < 10 else f"RCE{number}"
-
-
 def icons(writer, grid, index, groups, markers, ids):
     uv = np.array([[0, 0], [1, 0], [1, 1], [0, 1]])
     tri = np.array([[3, 0, 1], [1, 2, 3]], dtype="<u4")
@@ -401,7 +410,7 @@ def icons(writer, grid, index, groups, markers, ids):
         origin = np.array([x, y+.005, z])
         points = np.array([origin+(u-.5)*2*across+(.5-v)*2*direction for u, v in uv], dtype="<f4")
         tex = ids["icon_start" if number == 1 else "icon_chp_1" if number%2 == 0 else "icon_chp_3"]
-        surface(writer, grid, index, icon_name(number), points, uv, tri,
+        surface(writer, grid, index, f"ACP{number}", points, uv, tri,
                 face_normals(points[tri]), [tex, tex], 0x2921060)
         index += 1
     return index
@@ -435,7 +444,7 @@ def build_city(data, payload):
             check(isinstance(actor, list) and len(actor) == 5 and actor[0] in PEDESTRIANS and
                   all(type(v) in (float, int) and -256 <= v <= 256 for v in actor[1:]),
                   "Invalid City pedestrian.")
-    groups = validate_markers(payload)
+    groups = native_groups(validate_markers(payload))
     buffers = geometry(payload)
     xyz, _, colors, tri, _ = buffers
     markers = payload["markers"]
@@ -460,7 +469,7 @@ def build_city(data, payload):
     with writer.group("urban_2", 0, root_low, root_high, 0x100060, 0x6001):
         index = city_objects(writer, grid, payload, buffers, ids, normals, cells)
         gates = np.array([markers[g[0]][:3] for g in groups])
-        with writer.group("NOSHDW_LM0_NC_TRANSP255B_CPP", index,
+        with writer.group(ICON_GROUP, index,
                           gates.min(axis=0)-2, gates.max(axis=0)+2, 0x2921060):
             index = icons(writer, grid, index+1, groups, markers, ids)
         count = sky(writer, grid, index, ids)
@@ -513,6 +522,38 @@ def install_city(path, payload, journal=JOURNAL):
     commit_city(path, result, digest(data), undo, journal, city=payload["track"])
 
 
+def patch_legacy_route(data, patch, groups, markers):
+    """Renumber existing icons in place and rebuild just the checkpoint tail."""
+    ids = {int(group[0].split("_")[1]): i for i, group in enumerate(groups, 1)}
+    for parents, kind, name, fields in scene(data):
+        if kind != "MESH" or parents[-1:] != (ICON_GROUP,) or not re.fullmatch(r"(ACP|RCE)[1-9][0-9]?", name):
+            continue
+        old = int(name[3:])
+        # Keep the mesh IDs and offsets used by collision and visibility data.
+        label = f"ACP{ids[old]}" if old in ids else f"RCE{old}"
+        start, end = fields[0x4003]
+        check(len(label) < end-start, "Invalid City icon name.")
+        patch.set(start, label.encode("ascii").ljust(end-start, b"\0"))
+
+    desc, end = next((a,b) for t,a,b in chunks(data, 0, len(data)) if t == 0x9200)
+    model, stop = next((a,b) for t,a,b in chunks(data, desc+4, end) if t == 0x9200)
+    check(end == stop == len(data), "Unexpected City scene layout.")
+    for tag, a, b in chunks(data, model+4, stop):
+        if tag != 0x9200 or data[a:a+4] != b"DLOF":
+            continue
+        if not any(t == 0x4003 and data[i:j] == b"Checkpoints\0" for t,i,j in chunks(data, a+4, b)):
+            continue
+        start = a-HEADER.size
+        writer = Writer(data[:start])
+        writer.checkpoints(groups, markers)
+        writer.relocate(data, b, stop)
+        for pos in (model, desc):
+            patch.set(pos-4, u32(len(writer.data)))
+        patch.ops.append((start, stop-start, writer.data[start:]))
+        return
+    raise ValueError("City checkpoint folder missing.")
+
+
 def install_city_start(track, journal):
     """Temporarily prepare Player and legacy City icons in a verified export."""
     data = track.path.read_bytes()
@@ -520,13 +561,13 @@ def install_city_start(track, journal):
     patch = Patch(data)
     for offset, raw in track.offsets():
         patch.set(offset, raw)
-    for parents, kind, name, fields in scene(data):
-        if (kind == "MESH" and parents[-1:] == ("NOSHDW_LM0_NC_TRANSP255B_CPP",)
-                and re.fullmatch(r"ACP[1-9][0-9]", name)):
-            start, end = fields[0x4003]
-            label = icon_name(int(name[3:])).encode("ascii") + b"\0"
-            check(len(label) == end-start, "Invalid City icon name.")
-            patch.set(start, label)
+    groups = []
+    for name in track.route:
+        if track.types[name] == "Gate":
+            groups.append([])
+        groups[-1].append(name)
+    if len(groups) > NATIVE_GATES:
+        patch_legacy_route(data, patch, native_groups(groups), track.values)
     if not patch.ops:
         return False
     result, undo = patch.build()

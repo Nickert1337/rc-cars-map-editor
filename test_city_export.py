@@ -138,24 +138,31 @@ class CityTests(unittest.TestCase):
         data = build_city(fixture(), payload)
         nodes = list(scene(data))
         meshes = [name for _, kind, name, _ in nodes if kind == "MESH"]
-        self.assertIn("ACP9", meshes)
-        self.assertEqual(meshes[-3:-1], ["RCE10", "RCE11"])
-        self.assertEqual([name for _, kind, name, _ in nodes if kind == "MARK"], payload["route"])
+        self.assertEqual([k for k in meshes if k.startswith("ACP")], [f"ACP{i}" for i in range(1,8)])
+        self.assertEqual(len([k for _, k, _, _ in nodes if k == "MARK"]), len(payload["route"]))
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder)/"urban_2.sb"
             journal = Path(folder)/"race.start.json"
-            legacy = data.replace(b"RCE10\0", b"ACP10\0").replace(b"RCE11\0", b"ACP11\0")
-            path.write_bytes(legacy)
-            track = Track(path, False)
-            # Even a start already on the line needs the compatibility fix.
-            self.assertTrue(install_city_start(track, journal))
-            self.assertEqual(path.read_bytes(), data)
-            self.assertEqual(len(json.loads(journal.read_text())["undo"]), 2)
-            restore([path], journal)
-            self.assertEqual(path.read_bytes(), legacy)
             path.write_bytes(data)
-            self.assertFalse(install_city_start(Track(path, False), journal))
+            expected = Track(path, False)
+            self.assertEqual(sum(expected.types[k] == "Gate" for k in expected.route), 7)
+            self.assertEqual(expected.values["cp_1"], (1, np.float32(.08), -3, 180))
+            self.assertFalse(install_city_start(expected, journal))
             self.assertFalse(journal.exists())
+            with patch("city_export.NATIVE_GATES", 11):
+                original = build_city(fixture(), payload)
+            for legacy in (original, original.replace(b"ACP10\0", b"RCE10\0").replace(b"ACP11\0", b"RCE11\0")):
+                path.write_bytes(legacy)
+                track = Track(path, False)
+                self.assertTrue(install_city_start(track, journal))
+                fixed = Track(path, False)
+                self.assertEqual(fixed.values, expected.values)
+                self.assertEqual([fixed.values[n] for n in fixed.route], [track.values[n] for n in track.route])
+                Grid(World(path.read_bytes()))
+                icons = [n for _, k, n, _ in scene(path.read_bytes()) if k == "MESH" and n.startswith("ACP")]
+                self.assertEqual(icons, [f"ACP{i}" for i in range(1,8)])
+                restore([path], journal)
+                self.assertEqual(path.read_bytes(), legacy)
 
     def test_installed_template_read_only(self):
         path = catalog()["Urban_2"]
