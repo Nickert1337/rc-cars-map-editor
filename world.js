@@ -292,9 +292,11 @@ function remake(){
   scene.fog.color.setHex(model.night?0x373566:0xbed9e6);
   scene.fog.density=model.shortcuts ? .005 : model.demo ? .012 : .004;
   ambient.color.setHex(model.night?0x7797e8:0xfff9ea);
-  ambient.intensity=model.night?1.05:1.66;
+  ambient.intensity=model.night?1.05:model.district?1.34:1.66;
   sun.color.setHex(model.night?0x94bbff:0xffefcf);
-  sun.intensity=model.night?1.45:2.1;
+  sun.intensity=model.night?1.45:model.district?3.14:2.1;
+  sun.shadow.bias=model.district?-.000105:-.00055;
+  sun.shadow.normalBias=model.district?.028:.06;
   const span=model.demo&&!model.shortcuts?46:102;
   Object.assign(sun.shadow.camera,{left:-span,right:span,top:span,bottom:-span});
   sun.shadow.camera.updateProjectionMatrix();
@@ -342,7 +344,7 @@ function remake(){
   display=new T.Mesh(geometry,material);wire=new T.Mesh(geometry,wires);
   display.castShadow=display.receiveShadow=true;
   sun.target.position.copy(point(model.bounds[0]).lerp(point(model.bounds[1]),.5));
-  sun.position.copy(sun.target.position).add(model.demo?vec(-46,126,78):vec(-80,145,60));
+  sun.position.copy(sun.target.position).add(model.district?vec(-78,103,63):model.demo?vec(-46,126,78):vec(-80,145,60));
   applyIndices();
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();geometry.boundingSphere.radius+=15;
@@ -578,7 +580,7 @@ function refresh(){
   else surfaces?.refresh(changed);
   changed.clear();
   hierarchy.updateBounds();
-  if(!drag)renderer.shadowMap.needsUpdate=true;
+  if(!drag){surfaces?.contacts?.draw();renderer.shadowMap.needsUpdate=true;}
   dirty=true;updateStatus();
 }
 function commitSelection(before,values){
@@ -661,7 +663,7 @@ function finish(){
     const after=marker(drag.name);
     if(drag.start.some((v,i)=>v!==after[i]))remember({name:drag.name,before:drag.start,after});
   }
-  if(drag?.before){recordVertices(drag.before);renderer.shadowMap.needsUpdate=true;hot=true}
+  if(drag?.before){recordVertices(drag.before);surfaces?.contacts?.draw();renderer.shadowMap.needsUpdate=true;hot=true}
   drag=null;
 }
 function replay(redo=false){
@@ -1090,7 +1092,7 @@ function frame(time){
   if(tool==='objects')positionPins();
   handles.draw();
   if(mapTime<0||time-mapTime>70){drawMap();mapTime=time}
-  if(model.shortcuts)scene.fog.density=camera.position.y>50 ? .001 : .005;
+  if(model.shortcuts)scene.fog.density=camera.position.y>50 ? .001 : model.district?.009:.005;
   sky.position.copy(camera.position);
   // The sun sees a different frustum. Include every caster when the static
   // shadow map is refreshed. Ordinary frames only submit camera-visible parts.

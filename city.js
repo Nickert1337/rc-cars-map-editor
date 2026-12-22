@@ -14,6 +14,25 @@ const names=['DE KROON','BLOEMEN','DE KADE','KOFFIE','HET ANKER','BROOD','FIETSE
 const walls=['#ae6043','#994338','#594140','#d18c56','#743f36','#785044','#c97145','#51444a'];
 const trim=['#19534e','#763f31','#27465a','#395149','#2c465c','#92382e'];
 
+// Small repeated details share sphere vertices except at texture seams.
+function indexedSphere(){
+  const sphere=new T.IcosahedronGeometry(1,0),indices=[],unique=new Map(),vertices=[];
+  const attr=sphere.attributes;
+  for(let i=0;i<attr.position.count;i++){
+    const p=vector().fromBufferAttribute(attr.position,i);
+    const key=[p.x,p.y,p.z,attr.uv.getX(i),attr.uv.getY(i)].join('/');
+    if(!unique.has(key)){unique.set(key,vertices.length);vertices.push(i)}
+    indices.push(unique.get(key));
+  }
+  for(const [name,attribute] of Object.entries(attr)){
+    const values=[];
+    for(const i of vertices)values.push(...attribute.array.subarray(i*attribute.itemSize,(i+1)*attribute.itemSize));
+    sphere.setAttribute(name,new T.Float32BufferAttribute(values,attribute.itemSize));
+  }
+  sphere.setIndex(indices);sphere.computeVertexNormals();
+  return sphere;
+}
+
 export function exportCity(model,xyz,changes={}){
   const {track,triangles,parts,palette,materials,uv,colors,route,stock}=model;
   return {track,xyz:Array.from(xyz),triangles,parts,palette,materials,uv,colors,
@@ -26,13 +45,14 @@ export function exportCity(model,xyz,changes={}){
 // The local Z axis points out of the front of a facade or market stall.
 export function makeCity(key,source){
   const canal=key==='City_1',market=key==='City_2',night=key==='City_3';
-  const current=key+'-layout-'+(canal?5:4);
-  const nativePeople=!source||source===current;
+  const current=key+'-layout-'+(canal?6:4);
+  const district=canal&&(!source||source===current);
+  const nativePeople=!source||source===current||canal&&source==='City_1-layout-5';
   const legacy=source===key+'-layout-1';
   const stunts=!legacy&&source!==key+'-layout-2';
   const rand=randomStream(302);
   const title=examples[key];
-  const model={demo:title,night,nativePeople,track:key+'.sb',source:nativePeople?current:key+'-layout-'+(legacy?1:stunts?3:2),
+  const model={demo:title,night,nativePeople,district,track:key+'.sb',source:nativePeople?current:key+'-layout-'+(legacy?1:stunts?3:2),
     shoppers:[],
     tree:[[title,-1]],parts:[],xyz:[],triangles:[],materials:[],palette:[],uv:[],colors:[],
     types:{},markers:{},route:[],bounds:[[-32,-4,-40],[32,30,40]]};
@@ -40,7 +60,7 @@ export function makeCity(key,source){
   const cube=new T.BoxGeometry(),cylinder=new T.CylinderGeometry(1,1,1,8);
   const leaves=new T.PlaneGeometry(1,1);
   for(let i=0;i<4;i++)leaves.attributes.uv.setY(i,(1-leaves.attributes.uv.getY(i))*.80);
-  const sphere=new T.IcosahedronGeometry(1,0),wheel=new T.TorusGeometry(1,.071,4,16);
+  const sphere=district?indexedSphere():new T.IcosahedronGeometry(1,0),wheel=new T.TorusGeometry(1,.071,4,16);
   const cone=new T.CylinderGeometry(.03,1,1,8),cap=new T.CylinderGeometry(.62,1,1,8);
   let group,frame,elevation=0;
   function at(height,draw){elevation=height;draw();elevation=0}
@@ -68,7 +88,9 @@ export function makeCity(key,source){
       else if(tint==='#674530'||tint==='#77503b')texture='timber';
       else if(Math.max(w,h,d)>1.2)texture='plaster';
     }
-    if(texture==='setts')color.set('#fff7ed');
+    if(district&&texture==='brick')color.lerp(new T.Color('#fff5ed'),.52).multiplyScalar(1.38);
+    else if(district&&(texture==='timber'||texture==='wood'))color.set('#e5d7c6');
+    else if(texture==='setts')color.set('#fff7ed');
     else if(texture==='canopy')color.set('#e8deab').multiplyScalar(1.65);
     else if(['tarmac','gravel','wet','stone','water','tiles','masonry','concrete','redPaint','bluePaint','rust'].includes(texture))
       color.set('#fff7e7');
@@ -150,6 +172,13 @@ export function makeCity(key,source){
       const spacing=(h-3.18)/floors;
       windowPane(x,3.18+spacing*(j+.5),.09,1.29,spacing*.71,night&&rand()>.42);
       box(x,3.18+spacing*(j+.855),.12,1.42,.09,.16,cream);
+    }
+    if(district&&i%4===0){
+      const y=3.18+(h-3.18)/floors*.5;
+      for(const x of [-2,0,2])for(const side of [-1,1])
+        box(x+side*.83,y,.18,.32,2.2,.11,'#135a48','woodPaint',1.8);
+      box(0,y-1.11,.34,1.44,.27,.39,'#943f2b');
+      for(let j=-2;j<=2;j++)ball(j*.26,y-.91,.41,.162,j%2?'#ce3c44':'#518132',1.24);
     }
     box(-1.92,1.36,.2,1.36,2.72,.15,cream);
     box(-1.92,1.32,.29,1.18,2.64,.09,accent);
@@ -365,7 +394,7 @@ export function makeCity(key,source){
     model.source=source||current;
     buildCanal(model,{section,object,at,shape,box,pole,rod,board,ball,house,treeAt,lamp,boat,
       bicycle,crate,wheel,shopper,windowPane,cap});
-    model.stock=palette.map(stockName);
+    model.stock=palette.map(name=>stockName(name,district));
     for(const geo of [cube,cylinder,sphere,wheel,cone,cap,leaves])geo.dispose();
     return model;
   }
@@ -721,6 +750,6 @@ export function makeCity(key,source){
   if(stunts)model.practice=canal?{label:'Try the jump',start:[9.64,.48,-17,-90]}:
     market?{label:'Go under a stall',start:[-.95,.48,2.6,-90]}:
     {label:'Enter bike shop',start:[-8.74,.48,-16,0]};
-  model.stock=palette.map(stockName);
+  model.stock=palette.map(name=>stockName(name,district));
   return model;
 }

@@ -57,6 +57,10 @@ The Canal Loop generator samples the nearest road level below or above a propose
 
 [Textured view batches](../view-batches.js) use the same boxes to reject parts outside the camera frustum. Each material has a fixed index range. Only materials whose visible parts changed need their ranges repacked. The original vertex, UV and face order stay intact for selection, collision and export. The shadow pass includes off-camera casters. Stock tracks also reuse the material ranges to refresh UV seam duplicates during edits.
 
+Canal Loop layout 6 uses a closed uniform cubic B-spline. The generator relaxes the open corners, holds the fork approaches and the warehouse crossing in place, then solves a periodic interpolation system for the control polygon. Width follows the same spline as position. The ground UVs use accumulated centerline distance across strips, transverse distance from the racing line and a fixed plank direction inside the warehouse. Tests inspect the top faces for inverted triangles and check every heading change, including the closing seam.
+
+The [original atlas](../art/README.md) supplies four 512 × 512 materials. The editor reads RGBA data from the local server. The game writer stores the same pixels as BGR inside embedded GLTX records. The round-trip test decodes those records and compares all pixels. Other materials can still reference the installed texture library. The editor draws additional surface relief and low and high contact shadows with separate height ranges for the wharf and loft.
+
 The editor times simulated seconds and checks gates in sequence with a 1.9-unit horizontal radius and a 1.3-unit height tolerance. The headless browser drives the main route and a line using all three shortcuts with the same vehicle integrator, steering toward a point ahead of the car. It checks that both laps finish and that the shortcut lap is faster. These times describe the preview physics only.
 
 ## City export

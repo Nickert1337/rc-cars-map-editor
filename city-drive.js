@@ -172,14 +172,14 @@ export function driver(model,xyz,player,crowd=null){
     // Bring the camera forward under counters and when backing up against a wall.
     let arm=0;
     for(let i=1;i<=12;i++){
-      const d=i*.16,h=.06+d*(.29-.6*pitch);
+      const d=i*.16,h=.06+d*((model.district?.19:.29)-.6*pitch);
       if(probe(position.x-dx*d,position.y+h,position.z-dz*d,true).hit)break;
       arm=d;
     }
     buggy.visible=arm>.8;
     if(!buggy.visible)return view(camera,null);
-    camera.position.copy(position).add(vec(-dx*arm,.46+arm*(.29-.6*pitch),-dz*arm));
-    camera.rotation.set(-.185+pitch*.6,angle+Math.PI,0,'YXZ');
+    camera.position.copy(position).add(vec(-dx*arm,.46+arm*((model.district?.19:.29)-.6*pitch),-dz*arm));
+    camera.rotation.set((model.district?-.091:-.185)+pitch*.6,angle+Math.PI,0,'YXZ');
   }
   return {advance,view,position};
 }

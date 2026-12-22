@@ -9,7 +9,20 @@ const installed={
   redPaint:'wood_red',bluePaint:'wood_blue',ivory:'wood_wight'
 };
 
-export function stockName(name){
+const canalSlots=['canal_setts','canal_brick','canal_oak','canal_stone'];
+const districtTiles={setts:0,brick:1,wood:2,timber:2,masonry:3,stone:3};
+let atlas;
+async function canalMaps(){
+  atlas??=fetch('canal-materials').then(async response=>{
+    if(!response.ok)throw Error('Missing Canal material atlas.');
+    const data=await response.arrayBuffer();
+    return canalSlots.map((_,i)=>[new Uint8Array(data,i*512*512*4,512*512*4),512,512]);
+  }).catch(error=>{atlas=null;throw error});
+  return atlas;
+}
+
+export function stockName(name,district=false){
+  if(district&&Object.hasOwn(districtTiles,name))return canalSlots[districtTiles[name]];
   if(name==='setts')return 'floor_2';
   return installed[name]||({window:'window',lit:'window',chevrons:'border',stripe:'wood_red',
     glow:'wood_wight',clock:'metall'}[name]||'wood_board');
@@ -174,9 +187,42 @@ function wetStone(shader,beamZ){
     #include <opaque_fragment>`);
 }
 
+// Small ground contacts fall below a texel of the district-wide sun map.
+// Cache their soft footprints in plan view. Use separate low and high layers
+// so the forklift upstairs does not darken the wharf beneath the arch.
+function contactMap(model,xyz){
+  const c=document.createElement('canvas');
+  c.width=2048;c.height=1024;
+  const g=c.getContext('2d'),map=new T.CanvasTexture(c);
+  map.flipY=false;
+  const props=model.parts.filter(([name])=>/^(Tulip stall|Produce crate|Quayside shipment|Forklift|Coffee |Quay lamp|Canal bicycle|Overturned|Spilled|Striped trestle|Excavator$|Handcart|Quay bollard|Bend chevrons|Loose bricks|Mooring lines)/.test(name));
+  const box=new T.Box3(),point=new T.Vector3();
+  function draw(){
+    g.fillStyle='white';g.fillRect(0,0,c.width,c.height);
+    for(const [name,first,num] of props){
+      box.makeEmpty();
+      for(let i=first;i<first+num;i++)box.expandByPoint(point.fromArray(xyz,i*3));
+      const {min,max}=box;
+      const x=(min.x+max.x)/2,z=(min.z+max.z)/2;
+      g.save();
+      g.translate((x+90)*1024/180+(min.y>7.5?1024:0),(z+90)*1024/180);
+      g.scale((.38+.77*(max.x-min.x))*1024/180,(.38+.77*(max.z-min.z))*1024/180);
+      const gradient=g.createRadialGradient(0,0,0,0,0,1);
+      gradient.addColorStop(0,'rgba(0,0,0,.81)');
+      gradient.addColorStop(.4,'rgba(0,0,0,.56)');
+      gradient.addColorStop(1,'rgba(0,0,0,0)');
+      g.fillStyle=gradient;g.fillRect(-1,-1,2,2);
+      g.restore();
+    }
+    map.needsUpdate=true;
+  }
+  draw();
+  return {map,draw};
+}
+
 export async function citySurfaces(model,xyz,names){
-  const images=await stockMaps(names);
-  const gameMaps=new Set();
+  const [images,tiles]=await Promise.all([stockMaps(names),model.district?canalMaps():null]);
+  const gameMaps=new Set(),contacts=tiles?contactMap(model,xyz):null;
   // Batch by material while keeping the editor's original vertex numbers.
   const geom=new T.BufferGeometry(),batches=new Map(),maps=new Map(),materials=[];
   for(const [,,,solid,offset,count] of model.parts){
@@ -191,7 +237,8 @@ export async function citySurfaces(model,xyz,names){
   for(const [key,indices] of batches){
     const name=model.palette[key>>1];
     if(name!=='plain'&&name!=='glow'&&!maps.has(name)){
-      const pixels=images.get(installed[name]);
+      const local=tiles?.[districtTiles[name]];
+      const pixels=local||images.get(installed[name]);
       if(pixels){
         const map=new T.DataTexture(...pixels);
         map.colorSpace=T.SRGBColorSpace;
@@ -199,13 +246,32 @@ export async function citySurfaces(model,xyz,names){
         map.generateMipmaps=true;
         map.minFilter=T.LinearMipmapLinearFilter;map.magFilter=T.LinearFilter;
         map.anisotropy=8;map.needsUpdate=true;
-        maps.set(name,map);gameMaps.add(installed[name]);
+        maps.set(name,map);if(!local)gameMaps.add(installed[name]);
       }else maps.set(name,paint(name,model.night));
     }
     const bright=['glow','lit','clock','chevrons'].includes(name)||name.startsWith('sign/');
     const Type=bright?T.MeshBasicMaterial:T.MeshLambertMaterial;
     const mat=new Type({side:T.DoubleSide,vertexColors:true,map:maps.get(name)||null});
     if(name==='canopy')mat.alphaTest=.44;
+    if(tiles&&Object.hasOwn(districtTiles,name)){
+      mat.bumpMap=mat.map;mat.bumpScale=name==='setts'?.017:.026;
+      mat.onBeforeCompile=shader=>{
+        shader.uniforms.contactMap={value:contacts.map};
+        shader.vertexShader='varying vec3 site;\n'+shader.vertexShader.replace(
+          '#include <begin_vertex>','#include <begin_vertex>\n site=position;');
+        shader.fragmentShader='uniform sampler2D contactMap; varying vec3 site;\n'+shader.fragmentShader.replace(
+          '#include <map_fragment>',`
+          #include <map_fragment>
+          vec2 weather = site.xz+site.y*vec2(.6,1.);
+          float wear = texture2D(map,weather*.081).g;
+          float waterline = 1.-smoothstep(-.76,.11,site.y+wear*.28);
+          vec2 uvPlan=(site.xz+90.)/180.;
+          uvPlan.x=.5*(uvPlan.x+step(7.5,site.y));
+          float occlusion=texture2D(contactMap,uvPlan).r;
+          diffuseColor.rgb *= mix(1.,occlusion,.84);
+          diffuseColor.rgb *= (.88+.66*wear)*mix(vec3(1.),vec3(.31,.43,.32),waterline);`);
+      };
+    }
     if(model.shortcuts&&model.nativePeople&&name==='water'){
       mat.onBeforeCompile=shader=>{
         shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
@@ -230,7 +296,7 @@ export async function citySurfaces(model,xyz,names){
   const mesh=new T.Mesh(geom,materials);
   mesh.castShadow=mesh.receiveShadow=true;
   mesh.frustumCulled=false;
-  return {mesh,total:maps.size,expected:maps.size,stock:gameMaps.size,
+  return {mesh,contacts,total:maps.size,expected:maps.size,stock:gameMaps.size,
     refresh(changed){
       refreshParts(geom,model,changed);
     },
@@ -238,6 +304,7 @@ export async function citySurfaces(model,xyz,names){
       for(const mat of materials)mat.visible=!solid||mat.userData.solid;
     },
     dispose(){
+      contacts?.map.dispose();
       mesh.removeFromParent();geom.dispose();
       for(const mat of materials)mat.dispose();
       for(const map of maps.values())map.dispose();

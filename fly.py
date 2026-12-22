@@ -15,7 +15,7 @@ from circuits import GAME, JOURNAL, ROOT, Track, activate, catalog, check, ensur
 from e2e.launch import MapFile, start_game
 from city_export import install_city
 from terrain import World, digest
-from surfaces import CITY_MATERIALS, city_materials, people_buffer, surface_buffer
+from surfaces import CITY_MATERIALS, canal_materials, city_materials, people_buffer, surface_buffer
 
 
 def open_editor(url):
@@ -219,6 +219,9 @@ def server(initial=None, *, session=None):
                 elif name=="city-people":
                     mime="application/octet-stream"
                     body=people_buffer()
+                elif name=="canal-materials":
+                    mime="application/octet-stream"
+                    body=canal_materials()
                 elif name=="city-materials":
                     mime="application/octet-stream"
                     body=city_materials()

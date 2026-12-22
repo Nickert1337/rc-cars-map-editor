@@ -6,12 +6,34 @@ import numpy as np
 
 from circuits import DB, GAME, ROOT, check, chunks, scene
 from terrain import array, faces
+from PIL import Image
+from functools import lru_cache
 
 
 CITY_MATERIALS = ("floor_2", "beton", "beton_2", "beton_3", "wall_t2", "wall_3",
                   "asphalt", "Sand_gravel_01", "wood_05", "wood_06", "wood_board",
                   "wood_red", "wood_blue", "wood_wight", "tile", "metall", "rust_05",
                   "sea", "flora_7", "grass", "window", "border")
+
+
+CANAL_MATERIALS = ("canal_setts", "canal_brick", "canal_oak", "canal_stone")
+
+
+@lru_cache(maxsize=1)
+def canal_tiles():
+    """Decode the bundled original material atlas into the engine's 512-square slots."""
+    with Image.open(ROOT / "art" / "canal.png") as atlas:
+        check(atlas.size == (1254, 1254), "Unexpected Canal material atlas.")
+        tiles = {}
+        for i, name in enumerate(CANAL_MATERIALS):
+            x, y = (i % 2)*627, (i // 2)*627
+            tile = atlas.resize((512, 512), Image.Resampling.LANCZOS, box=(x+1, y+1, x+626, y+626))
+            tiles[name] = tile.convert("RGB")
+        return tiles
+
+
+def canal_materials():
+    return b"".join(tile.convert("RGBA").tobytes() for tile in canal_tiles().values())
 
 
 def city_materials():

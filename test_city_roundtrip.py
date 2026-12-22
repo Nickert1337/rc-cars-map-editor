@@ -10,6 +10,7 @@ from playwright.sync_api import sync_playwright
 
 from circuits import Track, catalog, scene
 from fly import Session, server
+from surfaces import CANAL_MATERIALS, canal_materials, rgba
 from terrain import Grid, World, faces
 
 
@@ -42,7 +43,7 @@ class CityRoundTrip(unittest.TestCase):
             path = Path(folder)/"urban_2.sb"
             path.write_bytes(original)
             session = Session({"Urban_2": path}, path.with_suffix(".json"))
-            initial = dict(track="City_1.sb", source="City_1-layout-5", version=2)
+            initial = dict(track="City_1.sb", source="City_1-layout-6", version=2)
             with server(initial, session=session) as httpd, patch("fly.GAME", path.parent):
                 thread = threading.Thread(target=httpd.serve_forever, daemon=True)
                 thread.start()
@@ -66,12 +67,22 @@ class CityRoundTrip(unittest.TestCase):
                         self.assertEqual(session.status()["city"], key+".sb")
                         self.assertEqual(Track(path, False).route, route)
                         data = path.read_bytes()
-                        actors = []
+                        actors, materials = [], set()
+                        preview = canal_materials() if key == "City_1" else b""
                         for _, kind, name, fields in scene(data):
+                            if kind == "GLTX" and name in CANAL_MATERIALS:
+                                a, b = fields[0x8232]
+                                width, height, pixels = rgba(data[a:b])
+                                self.assertEqual((width, height), (512, 512))
+                                size = width * height * 4
+                                start = CANAL_MATERIALS.index(name) * size
+                                self.assertTrue(pixels == preview[start:start+size], name)
+                                materials.add(name)
                             if kind == "INST" and 0x4072 in fields:
                                 a, b = fields[0x4072]
                                 if name != "Player":
                                     actors.append(data[a:b-1].decode("ascii"))
+                        self.assertEqual(materials, set(CANAL_MATERIALS) if key == "City_1" else set())
                         self.assertEqual(actors, {"City_1": ["Woman", "Man"],
                                                   "City_2": ["Woman", "Man", "Woman"],
                                                   "City_3": ["Woman"]}[key])

@@ -45,7 +45,9 @@ Open **Amsterdam · Examples** in the circuit list. The [City generator](city.js
 
 ![The warehouse crossing above the low wharf in Canal Loop](docs/screenshots/city-1.png)
 
-Choose **Drive in editor** to start behind the line. The prototype follows a 615-unit route through 11 gates with about eight units of elevation change. The clock starts at the first gate. The white ring on the minimap marks the next gate. Return through the start after gate 11 to record a lap. Press **Backspace** to recover at the last gate with the clock running, **R** to restart or **Esc** to fly again.
+Layout 6 uses a smoother road profile and a new [Canal material atlas](art/README.md) for paving, brick, oak and stone. The textures are embedded in City 1 exports. Surface relief, contact shadows and the low chase camera are editor effects. Open City 1 from the track list to see the new layout. Opening an existing project retains its saved layout and vertex numbering.
+
+Choose **Drive in editor** to start behind the line. The prototype follows a 590-unit route through 11 gates with about eight units of elevation change. The clock starts at the first gate. The white ring on the minimap marks the next gate. Return through the start after gate 11 to record a lap. Press **Backspace** to recover at the last gate with the clock running, **R** to restart or **Esc** to fly again.
 
 The continuous main route needs no jump. Orange dashes on the minimap show three optional cuts. They rejoin the course before the next gate.
 
@@ -60,7 +62,7 @@ The continuous main route needs no jump. Orange dashes on the minimap show three
 
 The current Canal Loop places signs, market stalls, loose bricks, lamps and crates against the road triangles. Their initial heights account for the camber and both levels of the warehouse crossing. Moving static meshes or sculpting the road later leaves the other meshes in place.
 
-The practice menu, chase buggy, lap clock and shortcut hints are editor aids. The generated track has editable road sections, physical branches and normal RC Cars gates. Opening an older project retains its previous route. Select City 1 afresh for the new layout.
+The practice menu, chase buggy, lap clock and shortcut hints are editor aids. The generated track has editable road sections, physical branches and normal RC Cars gates.
 
 ### Market Square and Last Tram
 

@@ -201,9 +201,29 @@ def exercise_city(page, ready, capture):
         }
         if(key==='City_1'){
           if(makeCity(key,'City_1-layout-4').parts.length!==455)results.push('Canal layout 4 changed');
+          if(makeCity(key,'City_1-layout-5').xyz.length!==283422*3)results.push('Canal layout 5 changed');
+          // Check the actual road surface, including both inside edges of each turn.
+          const strips=m.parts.filter(part=>part[2]===221&&part[5]===336);
+          const centerline=[],a=new T.Vector3(),b=a.clone(),c=a.clone(),normalAt=a.clone();
+          if(strips.length!==56)results.push('Missing district road segments');
+          for(const [name,first,,,offset] of strips){
+            for(let f=offset*3;f<(offset+288)*3;f+=3){
+              a.fromArray(m.xyz,m.triangles[f]*3);
+              b.fromArray(m.xyz,m.triangles[f+1]*3);
+              c.fromArray(m.xyz,m.triangles[f+2]*3);
+              if(T.Triangle.getNormal(a,b,c,normalAt).y<.7)results.push('Folded road at '+name);
+            }
+            for(let i=0;i<12;i++)centerline.push(new T.Vector3().fromArray(m.xyz,(first+13*i+6)*3));
+          }
+          centerline.forEach((v,i)=>{
+            a.subVectors(v,centerline.at(i-1));b.subVectors(centerline[(i+1)%centerline.length],v);
+            if(a.angleTo(b)>T.MathUtils.degToRad(8))results.push('Abrupt heading change at '+i);
+          });
+          for(const name of ['canal_setts','canal_brick','canal_oak','canal_stone'])
+            if(!m.stock.includes(name))results.push('Missing material '+name);
           // Check for actual contact with the banked road, including both sign legs.
           for(const [name,first,num] of m.parts){
-            if(!/^(Bend chevrons|Loose bricks|Quay lamp|Produce crate|Tulip stall|Canal bicycle)| direction$/.test(name))continue;
+            if(!/^(Bend chevrons|Loose bricks|Quay lamp|Produce crate|Tulip stall|Canal bicycle|Spilled tulips|Quayside shipment)| direction$/.test(name))continue;
             const feet=name==='Bend chevrons'?[1,2]:name==='Tulip stall'?[0,1,2,3]:
               name==='Loose bricks'?[0,1,2]:null;
             for(const foot of feet||[0]){

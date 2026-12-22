@@ -14,7 +14,7 @@ import struct
 import numpy as np
 
 from circuits import HEADER, JOURNAL, catalog, check, chunks, ensure_idle, scene
-from surfaces import CITY_MATERIALS, PEDESTRIANS
+from surfaces import CANAL_MATERIALS, CITY_MATERIALS, PEDESTRIANS, canal_tiles
 from terrain import COLLISION_SHAPE, NO_COLLISION, Grid, World, commit, digest
 
 
@@ -66,7 +66,7 @@ def geometry(payload):
     tri = checked_array(payload["triangles"], 3, 250000, len(xyz)-1, True)
     stock = payload["stock"]
     check(isinstance(stock, list) and 1 <= len(stock) <= 512 and len(stock) == len(payload["palette"])
-          and all(name in CITY_MATERIALS for name in stock), "Unknown City material.")
+          and all(name in CITY_MATERIALS+CANAL_MATERIALS for name in stock), "Unknown City material.")
     materials = checked_array(payload["materials"], 1, len(tri), len(stock)-1, True).ravel()
     parts = payload["parts"]
     check(len(materials) == len(tri) and isinstance(parts, list) and 1 <= len(parts) <= 2048,
@@ -211,7 +211,7 @@ def add_textures(writer, template, requested):
     existing = texture_catalog(template)
     ids = {name: record[0] for name, record in existing.items()}
     check(sorted(ids.values()) == list(range(len(ids))), "Unexpected Urban 2 texture layout.")
-    remaining = set(requested)-set(ids)
+    remaining = set(requested)-set(ids)-set(CANAL_MATERIALS)
     if remaining:
         for path in catalog().values():
             if not remaining:
@@ -230,6 +230,10 @@ def add_textures(writer, template, requested):
                     writer.field(0x4034, name.encode("ascii")+b".bmp\0")
                 remaining.remove(name)
     check(not remaining, "Some City materials are unavailable in this installation.")
+    for name in CANAL_MATERIALS:
+        if name in requested:
+            ids[name] = len(ids)
+            write_atlas(writer, ids[name], canal_tiles()[name].tobytes("raw", "BGR"), name)
     return ids
 
 
@@ -251,8 +255,8 @@ def make_atlas(colors, triangles, normals, night):
     return pixels, cells
 
 
-def write_atlas(writer, index, image):
-    with writer.node("GLTX", "lightmap___rds_00", index, 0x1000, 0x20004001):
+def write_atlas(writer, index, pixels, name="lightmap___rds_00"):
+    with writer.node("GLTX", name, index, 0x1000, 0x20004001):
         writer.field(0x2431, struct.pack("<3I", 2, 0, 0))
         header = bytearray(160)
         struct.pack_into("<4s8I", header, 0, b"MISC", 0, 160, 0, 512, 512, 3, 1, 3)
@@ -262,7 +266,7 @@ def write_atlas(writer, index, image):
         struct.pack_into("<d", header, 96, 1.)
         struct.pack_into("<3f", header, 116, 1., 1., 1.)
         struct.pack_into("<f3I2f", header, 136, 1., 512, 512, 0, 1., 1.)
-        writer.field(0x8232, header+image.tobytes())
+        writer.field(0x8232, header+pixels)
 
 
 class CellTable:
@@ -455,7 +459,7 @@ def build_city(data, payload):
             index = icons(writer, grid, index+1, groups, markers, ids)
         count = sky(writer, grid, index, ids)
     grid.write(writer)
-    write_atlas(writer, len(ids), image)
+    write_atlas(writer, len(ids), image.tobytes())
     for kind, pos, end in records:
         if kind not in (b"INST", b"FOLD"):
             continue
