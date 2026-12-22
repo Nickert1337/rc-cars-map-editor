@@ -57,13 +57,10 @@ dialog{background:#142631;border-radius:16px;color:white;border:1px solid #58748
 #game{top:330px;right:18px;width:212px;max-height:calc(100vh - 438px);overflow:auto;scrollbar-width:thin}
 #game button{width:100%;margin-top:5px}
 #demoTitle{margin:0 0 6px;font-size:18px;color:var(--gold)}
-#demo p{margin:8px 0}
-#practicePoint{display:block;width:100%;margin-top:8px;padding:7px}
-#practicePoint[hidden]{display:none}
 #lapTime{position:fixed;left:50%;bottom:61px;transform:translateX(-50%);background:#0b1c25ec;color:#ffca4a;font:600 14px/1.5 monospace;padding:7px 13px;border-radius:6px;pointer-events:none}
 body.driving aside,body.driving #viewButtons,body.driving #sceneBar,body.driving #sceneKeys,body.driving #meshInfo,body:not(.driving) #driveKeys{display:none}
 #driveKeys{justify-content:center;overflow:hidden}
-body.driving #playtest>:not(#stockDrive),body.driving #ride,body.driving #driveMode,body.driving #course{display:none}
+body.driving #playtest>:not(#stockDrive){display:none}
 #telemetry{left:18px;bottom:61px;width:202px;padding:12px 16px;pointer-events:none}
 #speed{font:700 29px/1.1 Consolas,monospace;color:#fff}
 #telemetry small{color:var(--dim);margin-left:6px}
@@ -74,7 +71,6 @@ body.driving #playtest>:not(#stockDrive),body.driving #ride,body.driving #driveM
 
 #driveKeys i{display:inline-block;width:25px;border-top:3px dashed #ff835b;vertical-align:middle}
 #cityStatus{font-size:12px;color:var(--gold);line-height:1.35}
-#rideProgress{width:100%;height:5px;accent-color:var(--gold)}
 #quickHint{font-size:12px;color:var(--dim);text-align:center;margin:5px 0 8px}
 #target{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:3;color:var(--gold);width:24px;height:24px;border:2px solid;border-radius:50%;box-shadow:0 0 0 1px #111, inset 0 0 0 1px #111}
 #target:after{content:'';position:absolute;inset:7px;border-radius:50%;background:currentColor;box-shadow:0 0 0 1px #111}
@@ -136,19 +132,14 @@ aside.browsing{width:min(330px,38vw)}
 #performance button,#performance select{font-size:12px;padding:7px 9px}
 #gpu.software{color:var(--gold)}
 #metrics{position:absolute;z-index:3;top:66px;right:250px;background:#0b1c25f5;border-radius:6px;padding:9px 13px;color:white;font:12px/1.6 Consolas,monospace;white-space:pre;pointer-events:none}
-#driveMode{width:100%;margin:4px 0;padding:7px}
-#demo:has(#handoff:not([hidden])) hr,#demo:has(#handoff:not([hidden])) hr~*{display:none}
 #game h2{margin-bottom:7px}
 #game p{margin:5px 0}
-#demo hr{margin:9px 0}
 @media(max-width:1210px){#quality{display:none}#performance button{font-size:11px}}
 @media(max-width:1020px){#performance{display:none}}
 @media(max-height:940px){
   #game{padding:12px}
   #game button{padding:7px 4px;margin-top:4px}
   #game select{padding:5px}
-  #demo p{margin:4px 0}
-  #demo hr{margin:6px 0}
   #demo button{padding-block:6px}
 }
 @media(max-width:1100px){#game button{font-size:12px;padding-inline:3px}}
@@ -243,20 +234,8 @@ aside.browsing{width:min(330px,38vw)}
   <h2>Amsterdam · Example</h2>
   <h3 id="demoTitle"></h3>
   <div id="course"></div>
-  <select id="driveMode" aria-label="Driving engine"><option value="preview">Browser · local</option><option value="game">RC Cars · native</option></select>
-  <button id="drive" class="primary">Drive in browser</button>
-  <button id="handoff" hidden>Start here in RC Cars</button>
-  <select id="practicePoint" aria-label="Practice start" hidden></select>
-  <button id="practice" hidden></button>
-  <button id="ride">Preview lap</button>
-  <progress id="rideProgress" max="1" value="0" hidden></progress>
-  <p id="driveHint">Drive with WASD · Esc to exit</p>
-  <hr><h2>RC Cars · Urban 2</h2>
+  <button id="startLine" class="primary" disabled>Test in RC Cars</button>
   <div id="cityStatus" role="status"></div>
-  <button id="startLine" title="Start the installed game at the first gate, without waiting for Steam Play">Start line in RC Cars</button>
-  <button id="cityQuick" title="Start a temporary race in the Urban 2 slot. Quit to restore.">Test quick</button>
-  <button id="installCity">Export to Urban 2</button>
-  <button id="cityWatch" hidden>Watch Steam launch</button>
   <button id="cityRestore" hidden>Restore Urban 2</button>
 </div>
 <div id="playtest"><h2>Playtest</h2>
@@ -293,9 +272,8 @@ aside.browsing{width:min(330px,38vw)}
 <span><kbd>Q E</kbd> Down / up</span><span><kbd>Shift</kbd> Faster</span><span><kbd>Wheel</kbd> Forward / back</span><span><kbd>F</kbd> Focus</span></footer>
 <div id="toast">Loading scene…</div>
 <dialog id="guide"><strong>Test your track</strong>
-<p><strong>Drive in browser</strong> starts at Player using the current edits. Steer with WASD or the arrow keys. Press Space to slide, C for the hood camera, Backspace to recover at the last gate, R to restart and Esc to exit. Cross the gates in order to time a lap. Orange dashes mark shortcuts. On City courses, select a practice start or use <strong>Preview lap</strong> to follow the route.</p>
-<p><strong>Start line in RC Cars</strong> opens the installed game minimized at the first City gate. An existing export takes priority over the project. Open the game from the taskbar and quit to restore the previous start. Choose <strong>RC Cars · native</strong> for a temporary race at Player or a practice point. Press F3 for renderer details.</p>
-<p>Experimental City export replaces Urban 2 temporarily. <strong>Test quick</strong> uses the camera target and restores after exit. <strong>Export to Urban 2</strong> uses Player and stays installed until you choose Restore. Back up your game and save your project first.</p>
+<p><strong>Test in RC Cars</strong> starts Canal Loop at the first gate, including your unsaved edits. Open the minimized game from the taskbar. Quit to restore Urban 2. If a previous export is installed, restore it first to test the current project.</p>
+<p>On installed tracks, <strong>Drive in browser</strong> starts at Player. Steer with WASD or the arrow keys. Press Space to slide, C for the hood camera, Backspace to recover at the last gate, R to restart and Esc to exit. Press F3 for renderer details.</p>
 <p>Fly with WASD and hold the right mouse button to look around. Click the minimap to jump to a location. Press F to fly to the surface under the pointer.</p>
 <p>Select a brush and hold the left mouse button to edit. Turn on Wireframe to see individual vertices. Move shifts terrain horizontally. Coincident vertices move together unless you isolate a mesh.</p>
 <p>Use <strong>Dynamic</strong> to select a checkpoint, waypoint, player start or dynamic object. Drag a pin to keep its height or Shift-click to place it on a surface. Edit coordinates and rotation with <strong>Apply values</strong>.</p>

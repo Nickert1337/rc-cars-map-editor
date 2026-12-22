@@ -8,17 +8,13 @@ Use [Test quick](../README.md#start-a-race-at-the-camera-target) to drive from t
 
 The editor refuses to replace an existing `debug.gm` or applied variant. A background thread waits for the game process to exit and then restores the track and removes its own unchanged script, even if the browser has closed. Avoid stopping Python during a test. If recovery is interrupted, quit RC Cars, keep `active-variant.json` and use **Restore original** in the same editor folder. Check any remaining `debug.gm` before moving it aside. A quick test writes just one line such as `Map Beach_1`.
 
-## City courses
+## Canal Loop
 
-City uses the Urban 2 slot. For a passive race check, save the project, back up the original, choose **Export to Urban 2**, then **Watch Steam launch**. Click Play in Steam. After quitting the race and game, choose **Restore Urban 2**. The HUD check confirms a race started. Inspect the jump, counters, shop and collision behavior manually. The moving shoppers are an editor preview feature.
-
-**Start line in RC Cars** uses the first gate's horizontal coordinates and yaw. City gates sit 0.08 units above the road, so the Player pivot is placed 0.4 units above the gate. The command starts the game directly with the same minimized launch request as **Test quick**.
+**Test in RC Cars** uses the first gate's horizontal coordinates and yaw. City gates sit 0.08 units above the road, so the Player pivot is placed 0.4 units above the gate. The command starts the game directly with the same minimized launch request as **Test quick** on installed tracks.
 
 If a City export is already installed, the editor verifies its digest and saves changes to Player and any legacy checkpoint lists and icon names separately in `active-variant.start.json`. Quitting restores the prior export and preserves `active-variant.json` for restoring the original Urban 2 later. If interrupted, keep both files. After quitting RC Cars, the next start-line request or restore action recovers the temporary race changes first. With a free slot, the editor uses a temporary City export.
 
-The other City race buttons share the same launch path. **Drive in RC Cars** uses Player, **Section in RC Cars** uses a practice point and **Start here in RC Cars** uses the grounded preview car's position and yaw. The editor sends a temporary start with the City scene. The native engine starts a new race. The browser suite intercepts the requests and checks their payloads without launching RC Cars.
-
-City **Test quick** uses `Map Urban_2` and restores the original on exit. The headless integration test exercises export and recovery in a temporary directory. It never starts the game.
+The test uses `Map Urban_2` and restores the original on exit. The headless integration test clicks the button, inspects a temporary copy of the slot and simulates game exit to verify restoration. It never starts the game.
 
 ## One-time Steam setup
 

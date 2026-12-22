@@ -39,7 +39,7 @@ The launcher uses a dedicated Chrome or Edge profile under `%LOCALAPPDATA%\RC Ca
 
 ## Amsterdam · Canal Loop
 
-Select **City 1 · Canal Loop** in the circuit list. Descend to the wharf, return through a warehouse above the same road, then cross a flower market and a dig site. Choose one of nine practice starts in the right panel to try a specific section.
+Select **City 1 · Canal Loop** in the circuit list. Descend to the wharf, return through a warehouse above the same road, then cross a flower market and a dig site. Choose **Test in RC Cars** to try your edits from the start line.
 
 The [City generator](city.js) builds the course in the browser. The [material loader](city-art.js) reads textures from your local game. The editor supplies signs, window details and lighting. The texture status shows how many came from RC Cars.
 
@@ -47,7 +47,7 @@ The [City generator](city.js) builds the course in the browser. The [material lo
 
 Layout 11 keeps the compact streets introduced in layout 10. The starting street is six units wide. The cars and pedestrians keep their original size.
 
-**Try a collision.** Choose **Drive in browser** and drive straight ahead to knock the first cans down the street. Press **R** to put the car and loose objects back. The editor keeps race motion separate from your saved positions.
+**Test in RC Cars** starts a minimized race at the first gate. Open the game from the taskbar and drive straight ahead to knock the first cans down the street. Quit to restore Urban 2. Save your project separately to keep your edits.
 
 Choose [Dynamic → Dynamic objects](docs/screenshots/canal-dynamic.png) to reposition ten cans, three traffic cones and two balls. Drag a pin horizontally or Shift-click the road to place the object on the surface. The browser uses simple stand-ins. An export uses the game's own movable objects.
 
@@ -59,11 +59,11 @@ The high road meets the [warehouse arch](docs/screenshots/canal-m013.png) on bot
 
 The road has uneven cobbles, drainage channels, staggered rises, banked turns and dirt ruts. Both the exported collision geometry and the editor use the new surface. The [Canal material atlas](art/README.md) supplies paving, brick, oak and stone.
 
-Choose **Drive in browser** to try your edits immediately. For the installed game, see [Driving controls](#driving-controls). The prototype follows a 354-unit route through 11 gates with about five units of elevation change. The clock starts at the first gate. The white ring on the minimap marks the next gate. Return through the start after gate 11 to record a lap. Press **Backspace** to recover at the last gate with the clock running, **R** to restart or **Esc** to fly again.
+The editor shows a 354-unit route through 11 gates with about five units of elevation change. The native race uses seven gates and keeps the remaining points as waypoints.
 
 The continuous main route needs no jump. Orange dashes on the minimap show three optional cuts. They rejoin the course before the next gate.
 
-| Practice section | Line to try |
+| Section | Line to try |
 | --- | --- |
 | [Wharf cellars](docs/screenshots/canal-cellars.png) | Follow the low quay past the spilled cargo and through the brick arch. |
 | [Barge jump](docs/screenshots/stunt-1.png) | Carry speed over the pallet ramp to land on the barge. The longer route follows the pontoons. |
@@ -77,11 +77,9 @@ The continuous main route needs no jump. Orange dashes on the minimap show three
 
 The current Canal Loop places signs, market stalls, loose bricks, lamps and crates against the road triangles. Their initial heights account for the camber and both levels of the warehouse crossing. Moving static meshes or sculpting the road later leaves the other meshes in place.
 
-The practice menu, chase buggy, lap clock and shortcut hints are editor aids. The generated track has editable road sections, physical branches and normal RC Cars gates.
-
 ### Driving controls
 
-**Drive in browser** starts at Player on both installed tracks and City projects. This is the default mode. It uses your current terrain and markers, including unsaved edits, without launching Steam or changing the installed scene. You can also drive the open project while its City export occupies Urban 2.
+**Drive in browser** on the original installed tracks starts at Player. It uses your current terrain and markers, including unsaved edits, without launching Steam or changing the installed scene.
 
 | Key | Action |
 | --- | --- |
@@ -90,35 +88,22 @@ The practice menu, chase buggy, lap clock and shortcut hints are editor aids. Th
 | Space | Handbrake and slide |
 | C | Switch between chase and hood views |
 | Backspace | Recover at the last gate during a timed run |
-| R | Restart at Player or the selected practice point |
+| R | Restart at Player |
 | Esc | Return to your editing view |
 
 ![Driving an installed course in the browser](docs/screenshots/browser-drive.png)
 
 The browser runs its own vehicle model at 120 simulation steps per second. It samples four wheel heights, models sideways grip, follows slopes and carries launch velocity across gaps. The readout shows speed in scene units per second, jump time and collisions. The driver checks edited solid meshes, collision shapes and City shoppers. Installed tracks' dynamic instances remain editor markers. Handling, contacts and timing can differ from RC Cars. Use the installed game for final validation.
 
-**Start line in RC Cars** starts an actual City race directly at the first gate, aligned with its heading. Back up Urban 2 first and quit any running game. Open the minimized window from the taskbar. Quit the game to finish the test.
+### Testing Canal Loop
+
+Back up Urban 2 and quit RC Cars before testing. With the slot free, **Test in RC Cars** temporarily exports the current City project, including unsaved edits. Quitting restores Urban 2. Keep `active-variant.json` until the original has been restored.
+
+If a previous City export is still installed, the button tests that export and restores its previous start on exit. Choose **Restore Urban 2** first to test the current project instead. The editor adapts legacy gates for the race to avoid the old `ACP10` and checkpoint limit errors.
 
 **If the car keeps bouncing on flat ground or barely accelerates**, set the frame rate limit in RC Cars to **60 FPS** and restart the race. In a native test on a flat concrete surface made of two triangles, changing `FPS_Limit` from 0 to 60 stopped the bouncing. The editor uses the installed game's settings for native races. This limit does not affect the browser preview.
 
-- With a City export installed, this uses **the installed version**, even if the open project differs. The start is temporary. The editor also adapts older checkpoint lists and icons for this race. Quitting restores the exact installed export.
-- With Urban 2 free, the editor temporarily exports the current City project, including unsaved edits. Quitting restores Urban 2.
-- For a different starting point with Urban 2 free, select **RC Cars · native**. **Drive in RC Cars** uses Player. **Section in RC Cars** uses the practice start. Both launch minimized and restore the slot on exit.
-
-During a preview, **Start here in RC Cars** starts a fresh race at the car's current ground position and heading. Land first. The launch leaves your project start unchanged. The game initializes its own speed, lap counter and NPCs.
-
-**Preview lap** follows the gate and waypoint curve at a steady speed with shoppers at their initial positions. It stops at obstacles. Enable **Route and gates** to see where to adjust the route after moving a mesh. **Save as…** stores your edits in a JSON project. Older projects reopen with their original layout.
-
-### Try a City export
-
-Older City exports can crash at `0x00493280` on icon `ACP10` or stop in the console with `TOO MANY CHECKPOINTS` and map error 40. New exports use up to seven race gates and retain the other positions as route waypoints. The browser keeps the full gate list. **Start line in RC Cars** converts old exports temporarily. To launch directly from Steam, restore Urban 2 and export again with this version first.
-
-New Canal Loop exports assign the game's stone and wood surface types to the custom paving, masonry and timber. Canal Loop keeps the checkered paint out of wheel collisions in both driving modes. The posts and overhead sign remain solid. To update an older installation, save the project, quit RC Cars, restore Urban 2 and export the saved project again.
-
-The export is experimental. Back up Urban 2, save your project and quit RC Cars first. The editor uses the installed **Urban 2** slot for one City at a time. Keep `active-variant.json` until the original has been restored.
-
-- **Test quick** temporarily exports your edits and requests a minimized race. Hover over the button to inspect the proposed start. If the camera has no usable target, City uses Player. Quit the game to restore Urban 2 automatically.
-- **Export to Urban 2** installs the current scene until you restore it. Choose **Watch Steam launch** and follow the [Steam setup](e2e/README.md), or select Urban 2 in the game. Quit RC Cars, then choose **Restore Urban 2**. If the editor has been closed, reopen it from the same directory and use **Restore original**.
+Enable **Route and gates** to see where to adjust the route after moving a mesh. **Save as…** stores your edits in a JSON project. Older projects reopen with their original layout.
 
 The export includes solid meshes, the collision grid, game material references, lighting, Player and the route. Current City layouts reference the installed `Man` and `Woman` actors. The editor loads their beach outfits from `RCCarsDB/people.sb` and the local texture library. The in-editor walk and collision bounds are approximations. The export only places native instances. Older saved layouts keep their original static figures. The original slot supplies sounds and shortcut metadata. The exporter does not rebuild AI splines or the minimap. Lighting and signs can look different in RC Cars. The automated checks verify the scene file and recovery. Confirm driving and appearance in the game before relying on an export.
 

@@ -44,9 +44,13 @@ class CityRoundTrip(unittest.TestCase):
             path.write_bytes(original)
             session = Session({"Urban_2": path}, path.with_suffix(".json"))
             initial = dict(track="City_1.sb", source="City_1-layout-11", version=2)
-            # Both HTTP commands target the private fixture, even during a live playtest.
+            stopped = threading.Event()
+            # Exercise the entire temporary export with a simulated game process.
             with (server(initial, session=session) as httpd, patch("fly.GAME", path.parent),
-                  patch("city_export.ensure_idle"), patch("circuits.ensure_idle")):
+                  patch("city_export.ensure_idle"), patch("circuits.ensure_idle"), patch("fly.ensure_idle"),
+                  patch("fly.start_game") as launch):
+                launch.return_value.pid = None
+                launch.return_value.wait.side_effect = lambda: 0 if stopped.wait(45) else 1
                 thread = threading.Thread(target=httpd.serve_forever, daemon=True)
                 thread.start()
                 try:
@@ -54,7 +58,7 @@ class CityRoundTrip(unittest.TestCase):
                     page = browser.new_page()
                     page.set_default_timeout(60000)
                     page.route("**/*", lambda r: r.continue_() if r.request.method == "GET" or
-                               r.request.url in (httpd.url+"install-city", httpd.url+"restore") else r.abort())
+                               r.request.url == httpd.url+"quick-city" else r.abort())
                     page.on("dialog", lambda d: d.accept())
                     page.goto(httpd.url)
                     key = "City_1"
@@ -80,11 +84,14 @@ class CityRoundTrip(unittest.TestCase):
                     page.fill("#posX", "14.25")
                     page.fill("#yaw", "45")
                     page.click("#transform button[type=submit]")
-                    with page.expect_response("**/install-city") as result:
-                        page.click("#installCity")
+                    with page.expect_response("**/quick-city") as result:
+                        page.click("#startLine")
                     self.assertTrue(result.value.ok, result.value.status)
                     self.assertEqual(session.status()["city"], key+".sb")
+                    launch.assert_called_once_with(path.parent, minimized=True)
                     track = Track(path, False)
+                    x, y, z, yaw = track.values["cp_1"]
+                    np.testing.assert_allclose(track.values["Player"], (x, y+.4, z, yaw), atol=1e-5)
                     self.assertLessEqual(sum(track.types[n] == "Gate" for n in track.route), 7)
                     np.testing.assert_allclose([track.values[n] for n in track.route], route, atol=1e-5)
                     data = path.read_bytes()
@@ -126,12 +133,19 @@ class CityRoundTrip(unittest.TestCase):
                     self.assertEqual(materials, set(CANAL_MATERIALS))
                     self.assertEqual(actors, ["Woman", "Man"])
                     count = self.assert_masks(data)
-                    with page.expect_response("**/restore") as restored:
-                        page.click("#cityRestore")
-                    self.assertTrue(restored.value.ok, restored.value.status)
+                    worker = session.quick_thread
+                    stopped.set()
+                    worker.join(timeout=10)
+                    self.assertFalse(worker.is_alive())
+                    self.assertFalse((path.parent/"debug.gm").exists())
+                    self.assertIsNone(session.quick_error)
                     self.assertFalse(session.journal.exists())
                     self.assertTrue(path.read_bytes() == original)
                     print(key, count, "triangle masks checked, slot restored", flush=True)
                 finally:
+                    stopped.set()
+                    worker = session.quick_thread
+                    if worker:
+                        worker.join(timeout=10)
                     httpd.shutdown()
                     thread.join()

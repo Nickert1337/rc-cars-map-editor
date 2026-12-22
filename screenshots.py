@@ -475,7 +475,9 @@ def exercise_city(page, ready, capture):
     assert page.is_hidden("#playtest") and page.is_disabled("#apply") and page.is_disabled("#quick")
     assert "from RC Cars" in page.inner_text("#textureStatus")
     assert "NPCs" in page.inner_text("#textureStatus") and "unavailable" not in page.inner_text("#textureStatus")
-    assert page.is_enabled("#installCity") and page.is_enabled("#cityQuick")
+    assert page.locator("#game button:visible").all_text_contents() == ["Test in RC Cars"]
+    assert page.locator("#game select:visible").count() == 0
+    assert page.is_enabled("#startLine")
     assert page.evaluate("""() => document.querySelector('#game').getBoundingClientRect().bottom
         < document.querySelector('#viewButtons').getBoundingClientRect().top""")
     capture("city-1")
@@ -495,66 +497,21 @@ def exercise_city(page, ready, capture):
     page.select_option("#selection", "Cola1")
     capture("canal-dynamic")
     page.click("#sceneMode")
-    page.evaluate("window.reviewCamera([7.8,10.2,8.4],[-8.4,2.4,0])")
-    with page.expect_response("**/quick-city") as quick:
-        page.click("#cityQuick")
-    data = quick.value.request.post_data_json
-    assert data["key"] == "Urban_2" and data["city"]["track"] == key + ".sb"
-    assert [a[0] for a in data["city"]["actors"]] == ["Woman", "Man"]
-    assert len(data["spawn"]) == 4 and len(data["city"]["triangles"]) > 30000
-    page.wait_for_function("() => !document.querySelector('#cityQuick').disabled")
-    assert page.inner_text("#drive") == "Drive in browser"
+    page.click("#sceneMode")
+    for index, name in enumerate(("stunt-1", "canal-pier", "canal-warehouse", "canal-market",
+                                  "canal-pipe", "canal-cellars", "canal-drains", "canal-rollers", "canal-ruts")):
+        page.evaluate("index => window.reviewSection(index)", index)
+        capture(name)
+    page.click("#spawn")
     with page.expect_response("**/quick-city") as grid:
         page.click("#startLine")
+    data = grid.value.request.post_data_json
+    assert data["key"] == "Urban_2" and data["city"]["track"] == key + ".sb"
+    assert [a[0] for a in data["city"]["actors"]] == ["Woman", "Man"]
+    assert len(data["city"]["objects"]) == 15
     x, y, z, yaw = data["city"]["markers"]["cp_1"]
-    assert grid.value.request.post_data_json["spawn"] == [x, y + .4, z, yaw]
-    page.wait_for_function("() => !document.querySelector('#drive').disabled")
-    page.select_option("#driveMode", "game")
-    assert page.inner_text("#drive") == "Drive in RC Cars"
-    for button, expected in [("#drive", data["city"]["markers"]["Player"]),
-                             ("#practice", [-14*.6, 8.2*.6+.48, -6*.6, 0])]:
-        page.select_option("#practicePoint", "2")
-        with page.expect_response("**/quick-city") as native:
-            page.click(button)
-        assert native.value.request.post_data_json["spawn"] == expected
-        page.wait_for_function("() => !document.querySelector('#drive').disabled")
-    page.select_option("#practicePoint", "0")
-    page.select_option("#driveMode", "preview")
-    page.click("#drive")
-    assert page.inner_text("#drive") == "Stop driving"
-    page.keyboard.down("w")
-    page.wait_for_function("() => document.querySelector('#lapTime').textContent.includes('1/11 gates')")
-    page.wait_for_timeout(650)
-    page.keyboard.up("w")
-    with page.expect_response("**/quick-city") as here:
-        page.click("#handoff")
-    launch = here.value.request.post_data_json
-    assert launch["spawn"][2] < 38*.6 and launch["city"]["markers"]["Player"][2] == 38*.6
-    page.click("#drive")
-    page.keyboard.press("Backspace")
-    assert page.is_visible("#lapTime")
-    page.keyboard.press("r")
-    page.keyboard.press("Escape")
-    assert page.inner_text("#drive") == "Drive in browser"
-    assert page.is_hidden("#telemetry")
-    assert page.locator("#practicePoint option").count() == 9
-    for index, name in [(1, "pier"), (2, "warehouse"), (3, "market"), (4, "pipe"), (5, "cellars"),
-                        (6, "drains"), (7, "rollers"), (8, "ruts")]:
-        page.select_option("#practicePoint", str(index))
-        page.click("#practice")
-        assert "Practice" in page.inner_text("#lapTime")
-        capture("canal-" + name)
-        page.keyboard.press("Escape")
-    page.select_option("#practicePoint", "0")
-    page.click("#practice")
-    assert page.inner_text("#drive") == "Stop driving"
-    capture("stunt-1")
-    page.keyboard.press("Escape")
-    page.click("#ride")
-    page.wait_for_function("() => document.querySelector('#rideProgress').value > 0.01")
-    page.keyboard.press("Escape")
-    assert page.is_hidden("#rideProgress")
-    page.click("#sceneMode")
+    assert data["spawn"] == [x, y + .4, z, yaw]
+    page.wait_for_function("() => !document.querySelector('#startLine').disabled")
     page.click("#objectMode")
     page.select_option("#category", "Object")
     page.select_option("#selection", "Cola1")
@@ -588,6 +545,13 @@ def exercise(page, url):
     page.set_default_timeout(30000)
     # Fixed camera views belong only to the headless screenshot session.
     camera = """
+    window.reviewSection=index=>{
+      const [x,y,z,heading]=model.starts[index][1];
+      const angle=heading*Math.PI/180;
+      camera.position.set(x,y+.28,z);
+      camera.lookAt(x+4*Math.sin(angle),y-.24,z+4*Math.cos(angle));
+      hot=true;
+    };
     window.reviewCamera=(eye,target)=>{
       camera.position.fromArray(eye);
       camera.lookAt(...target);
