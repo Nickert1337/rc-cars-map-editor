@@ -155,6 +155,7 @@ export function buildDistrict(model,kit){
   const {section,object,at,box,rod,board,pole,ball,shape,house,treeAt,lamp,boat,
     windowPane,splitStart,shopper,wheel,cube,cap,cone}=kit;
   model.bounds=[[-108,-10,-98],[110,38,96]];
+  if(kit.skyline)model.skyline=true;
   model.roadSteps=steps;model.roadOffsets=new Set();
   const surface=roadSurface(model,steps);
   model.ground=surface.sampler();model.roadSampler=surface.sampler;

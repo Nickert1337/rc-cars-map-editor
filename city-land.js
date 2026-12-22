@@ -126,6 +126,27 @@ export function buildLand(model,kit){
     const suffix={stone:' quay',hedge:' lawns',pavers:' pavement',setts:' walks'}[paving];
     quad(district+suffix,paving,...corners);
   }
+  if(kit.skyline){
+    // Continue every last terrain edge to a point under the houses. Stretch
+    // the end cells to cover all four corners without overlapping strips.
+    const last=xs.length-1,end=zs.length-1;
+    for(let i=0;i<last;i++){
+      const x0=i?xs[i]:-111,x1=i+1===last?113:xs[i+1];
+      quad('North gardens','hedge',[x0,3,-101],[x1,3,-101],point(i,0),point(i+1,0));
+      quad('South gardens','hedge',point(i,end),point(i+1,end),[x0,3,99],[x1,3,99]);
+    }
+    for(let j=0;j<end;j++){
+      const z0=j?zs[j]:-101,z1=j+1===end?99:zs[j+1];
+      quad('West gardens','hedge',[-111,3,z0],point(0,j),[-111,3,z1],point(0,j+1));
+      quad('East gardens','hedge',point(last,j),[113,3,z0],point(last,j+1),[113,3,z1]);
+    }
+    for(const [side,x0,x1,z0,z1] of [
+      ['North',-116,118,-106,-101],['South',-116,118,99,104],
+      ['West',-116,-111,-101,99],['East',113,118,-101,99]
+    ]){
+      quad(side+' pavement','setts',[x0,3,z0],[x1,3,z0],[x0,3,z1],[x1,3,z1]);
+    }
+  }
   for(const {name,finish,v,uv,tri} of batches.values()){
     const geometry=new T.BufferGeometry();
     geometry.setAttribute('position',new T.Float32BufferAttribute(v,3));
@@ -142,18 +163,82 @@ export function buildLand(model,kit){
   }
   plantStreets(kit,height);
   buildPark(kit,height);
+  if(kit.skyline)buildFrontages(kit);
   return {pad};
+}
+
+// Each block has a continuous, solid street face in both the editor and
+// the exported track. Local +Z points into town. The short sides end
+// inside the longer rows so even a grazing view cannot see a corner seam.
+function buildFrontages({section,object,shape,box}){
+  section('Outer streets');
+  const panel=new T.PlaneGeometry(),axis=new T.Vector3(1,0,0);
+  const endWall=new T.BufferGeometry();
+  endWall.setAttribute('position',new T.Float32BufferAttribute([0,0,.5,0,0,-.5,0,1,0],3));
+  endWall.setAttribute('uv',new T.Float32BufferAttribute([0,0,4,0,2,1.2],2));
+  endWall.computeVertexNormals();
+  const paints=['#a05540','#c3a17b','#763d32','#944738','#6c4640','#bd7250','#a39078'];
+  let index=0;
+  for(const [side,x,z,yaw,length,count] of [
+    ['North',1,-104,0,252,18],['South',1,102,Math.PI,252,18],
+    ['West',-114,-1,Math.PI/2,207,14],['East',116,-1,-Math.PI/2,207,14]
+  ]){
+    const width=length/count;
+    for(let i=0;i<count;i++){
+      const along=width*(i+.5)-length/2,k=index++;
+      const floors=3+(k*7+Math.floor(k/4))%3;
+      const h=5.8+3.16*floors+(k%4)*.42,depth=8.6+k%3;
+      object(side+' terrace '+(i+1),x+along*Math.cos(yaw),z-along*Math.sin(yaw),yaw,()=>{
+        const tint=paints[(k*3+Math.floor(k/5))%paints.length];
+        const wall=k%5===1?'plaster':'brick';
+        box(0,(h-7)/2,-depth/2,width,h+7,depth,tint,wall,2.52);
+        const ridge=k%4===0?.85:2.9;
+        const slope=Math.atan2(ridge,depth/2);
+        for(const sign of [-1,1]){
+          const rotation=new T.Quaternion().setFromAxisAngle(axis,-Math.PI/2+sign*slope);
+          shape(panel,0,h+ridge/2,-depth/2+sign*depth/4,width,Math.hypot(depth/2,ridge),
+            1,k%3?'#a95338':'#4a515b','tiles',rotation,2.4);
+          const end=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),sign*Math.PI/2);
+          shape(endWall,sign*width/2,h,-depth/2,1,ridge,depth,tint,wall,
+            sign<0?new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI):null);
+          shape(panel,sign*(width/2+.065),h-1.6,-depth/2,1.42,1.88,1,'white','window',end);
+        }
+        shape(panel,0,h-.19,.06,width,.31,1,'#eee1c5','ivory');
+        shape(panel,0,3.54,.06,width,2.88,1,'white','masonry',null,2.35);
+        const door=k%3-1;
+        const column=width*.305,trim=k%2?'#255b47':'#62443d';
+        for(let col=-1;col<=1;col++){
+          if(col===door)shape(panel,col*column,4.53,.11,2.24,3.12,1,trim,'woodPaint');
+          else shape(panel,col*column,4.88,.11,2.5,1.92,1,'white','window');
+        }
+        shape(panel,0,6.32,.08,width,.19,1,'#eee1c5','ivory');
+        if(k%3===2){
+          const awning=new T.Quaternion().setFromAxisAngle(axis,1.19);
+          shape(panel,0,6.17,.82,width-.78,1.68,1,trim,'woodPaint',awning,2);
+          shape(panel,0,5.75,1.59,width-.78,.28,1,'#eee1c5','ivory');
+        }
+        for(let row=0;row<floors;row++)for(let col=-1;col<=1;col++){
+          const glow=(k+row*7+col*13)%17===0;
+          shape(panel,col*column,h-2.1-row*3.16,.09,k%2?1.77:2.3,2.33,1,'white',glow?'lit':'window');
+        }
+        if(k%3===0)box(3.9,h+2.42,-depth*.44,1.36,5.1,1.23,tint,'brick',2.4);
+      });
+    }
+  }
+  panel.dispose();endWall.dispose();
 }
 
 // Crossed foliage planes use the same local leaf texture as the street elms.
 // One tapered trunk per tree keeps the avenues within the game export budget.
-function plantStreets({section,object,at,pole,cap,shape,leaves},height){
+function plantStreets({section,object,at,pole,cap,shape,leaves,skyline},height){
   section('Tree-lined streets');
+  // Both ends are hidden by the foliage and the soil.
+  const trunk=skyline?new T.CylinderGeometry(.62,1,1,6,1,true):cap;
   let index=0;
   function elm(x,z,size){
     const i=++index,scale=size*(.95+.13*Math.cos(i*23.4));
     at(height(x,z)-.13,()=>object('Park elm '+i,x,z,i*2.4,()=>{
-      pole(0,1.98*scale,0,.24*scale,4.35*scale,'#77503b',cap,'timber');
+      pole(0,1.98*scale,0,.24*scale,4.35*scale,'#77503b',trunk,'timber');
       for(let j=0;j<4;j++){
         const angle=j*2.09;
         const r=j<3?1.31*scale:0;
@@ -206,6 +291,7 @@ function plantStreets({section,object,at,pole,cap,shape,leaves},height){
   line(-67,70,6,0,6,.89);
   line(-13,47,-6,0,3,.83);
   line(-12,69,-4,0,3,.94);
+  if(skyline)trunk.dispose();
 }
 
 function buildPark({section,at,object,box,shape,pole,cone,ball,cube,lamp},height){

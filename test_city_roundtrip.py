@@ -43,7 +43,7 @@ class CityRoundTrip(unittest.TestCase):
             path = Path(folder)/"urban_2.sb"
             path.write_bytes(original)
             session = Session({"Urban_2": path}, path.with_suffix(".json"))
-            initial = dict(track="City_1.sb", source="City_1-layout-14", version=2)
+            initial = dict(track="City_1.sb", source="City_1-layout-15", version=2)
             stopped = threading.Event()
             # Exercise the entire temporary export with a simulated game process.
             with (server(initial, session=session) as httpd, patch("fly.GAME", path.parent),
@@ -102,7 +102,8 @@ class CityRoundTrip(unittest.TestCase):
                                        "Escalator_balustrades", "Inspection_pit", "Tram_over_inspection_pit",
                                        "Hinged_loading_ramp", "Freight_barge_1", "Freight_barge_2",
                                        "Station_lawns", "Mill_lawns", "Quay_walls", "Canal_water",
-                                       "Park_bandstand", "Garden_promenade"}
+                                       "Park_bandstand", "Garden_promenade",
+                                       "North_terrace_1", "East_terrace_1", "West_terrace_1", "South_terrace_1"}
                     exported_meshes = set()
                     clutter = {}
                     preview = canal_materials()

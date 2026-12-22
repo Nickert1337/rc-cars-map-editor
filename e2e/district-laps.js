@@ -5,11 +5,14 @@ async function districtLaps(snapshot){
   const T=await import('./three.module.min.js');
   const {driver,cityCollision,lapClock,shoppers}=await import('./city-drive.js');
   const m=makeCity('City_1'),s=m.cityScale,probe=cityCollision(m,m.xyz);
-  if(m.source!=='City_1-layout-14'||m.route.length!==75||m.shortcuts.length!==6)
+  if(m.source!=='City_1-layout-15'||m.route.length!==75||m.shortcuts.length!==6)
     throw Error('Missing district run');
   const previous=makeCity('City_1','City_1-layout-13');
   if(previous.xyz.length!==333629*3||previous.triangles.length!==244266*3||previous.parts.length!==478)
     throw Error('Layout 13 project geometry changed');
+  const park=makeCity('City_1','City_1-layout-14');
+  if(park.xyz.length!==339895*3||park.triangles.length!==246212*3||park.parts.length!==707||park.skyline)
+    throw Error('Layout 14 project geometry changed');
   if(JSON.stringify(previous.markers)!==JSON.stringify(m.markers))
     throw Error('Landscaping changed race markers');
   for(const [name,point] of [...Object.entries(m.markers),...m.starts]){
@@ -44,6 +47,29 @@ async function districtLaps(snapshot){
   if(!area||grass<area*.5||water>area*.1)throw Error('Missing city green space');
   for(const [x,z,expected,actual=null] of probes){
     if(actual!==expected)throw Error('Unexpected surface at '+x+', '+z+' ('+actual+')');
+  }
+  // Test only the permanent exported street fronts. A tree or a viewer
+  // backdrop must never conceal a gap in the playable boundary.
+  const walls=[];
+  for(const [name,,,solid,offset,length,,group] of m.parts){
+    if(group!=='Outer streets')continue;
+    if(!solid)throw Error('Open boundary at '+name);
+    for(let i=offset;i<offset+length;i++){
+      const triangle=new T.Triangle();
+      triangle.a.fromArray(m.xyz,m.triangles[3*i]*3);
+      triangle.b.fromArray(m.xyz,m.triangles[3*i+1]*3);
+      triangle.c.fromArray(m.xyz,m.triangles[3*i+2]*3);
+      if(triangle.getNormal(normal).y===0)walls.push(triangle);
+    }
+  }
+  for(const y of [2,14]){
+    ray.origin.set(0,y*s,0);
+    for(let i=0;i<1440;i++){
+      const angle=i*Math.PI/720;
+      ray.direction.set(Math.cos(angle),0,Math.sin(angle));
+      if(!walls.some(t=>ray.intersectTriangle(t.a,t.b,t.c,true,normal)))
+        throw Error('Open city horizon at '+i/4+' degrees, height '+y);
+    }
   }
   for(const [name,,,,offset] of m.parts){
     if(!m.roadOffsets.has(offset))continue;

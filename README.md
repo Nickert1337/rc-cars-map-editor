@@ -39,11 +39,13 @@ The launcher uses a dedicated Chrome or Edge profile under `%LOCALAPPDATA%\RC Ca
 
 ## Amsterdam · Canal Loop
 
-Select **City 1 · Canal Loop**. Layout 14 opens above the city park. Use **City views** at the bottom right to jump to any of 27 camera positions. **Go to start** looks down the starting street. **Top view** shows the route from above. Changing the camera leaves the starting grid and project data untouched.
+Select **City 1 · Canal Loop**. Layout 15 opens above the city park. Use **City views** at the bottom right to jump to any of 27 camera positions. **Go to start** looks down the starting street. **Top view** shows the route from above. Changing the camera leaves the starting grid and project data untouched.
 
 ![The park, bandstand and streets around the station](docs/screenshots/city-1.png)
 
 Follow the paths around the [bandstand](docs/screenshots/canal-bandstand.png), cross [station square](docs/screenshots/canal-square.png) above the metro or visit the [mill gardens](docs/screenshots/canal-gardens.png). In the scene tree, **Streets and parks** contains the lawns, paving and quays. **Tree-lined streets** and **Music gardens** let you move individual trees, benches and the bandstand.
+
+The [outer streets](docs/screenshots/canal-skyline.png) enclose the district on all four sides. The free camera stays inside these streets. Select **Outer streets** in the scene tree to edit the houses. They have collision and travel with the exported track. The distant blocks beyond the rooftops appear only in the editor.
 
 The [district generator](district.js) builds a 447-unit loop through nine gates. The track descends into a bicycle cellar and underground station, then crosses its own route on a garden bridge above the café. The highest and lowest road sections are about nine game units apart. The [material loader](city-art.js) reads local game textures alongside the [Canal material atlas](art/README.md).
 

@@ -87,6 +87,10 @@ Layout 14 adds a [terrain grid](../city-land.js) to the same race course. Grid l
 
 The terrain has one finish per grid cell. Water occupies about 6.2% of its horizontal area, including areas under boats and bridges. Quay walls separate the solid ground from the non-solid water. The browser checks coverage, material placement, collision flags and unchanged race markers. The export test verifies collision flags again in the generated scene. Layout 13 projects retain their original mesh ranges.
 
+Layout 15 extends the terrain into four paved streets. Solid terraced houses overlap at the corners and extend below the lowest camera position. Their collision flags survive export. The browser test casts horizontal rays every quarter degree at two heights against these meshes alone. Layout 14 projects retain their original open perimeter.
+
+The free camera uses the district's horizontal bounds, with vertical room for the underground station and the overhead view. At higher elevations, a [background mesh](../city-horizon.js) extends the streets beyond the playable area and fades into the lower sky colour. The viewer keeps this mesh outside the picking index, project data and export. Switching tracks hides it.
+
 ## City export
 
 [city_export.py](../city_export.py) validates buffers, per-object vertex and face ranges, material references and ordered markers. It builds an Urban 2 scene using the installed slot header and local texture references. It splits meshes into batches of at most 384 triangles, stores normals, base UVs and lighting UVs, and separates alpha foliage. Each mesh keeps its collision flags. The exporter creates conservative per-cell face masks and a visibility table, then reads the scene and collision grid back before installation.

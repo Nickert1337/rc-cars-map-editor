@@ -518,6 +518,13 @@ def exercise_city(page, ready, capture):
         < document.querySelector('#viewButtons').getBoundingClientRect().top""")
     capture("city-1")
     assert page.is_visible("#districtView")
+    # Check out-of-range camera moves at every corner, including diagonals.
+    for x in (-1, 1):
+        for z in (-1, 1):
+            page.evaluate("eye=>window.reviewCamera(eye,[0,3,0])", [x*180, 9, z*180])
+            page.wait_for_function("([x,z])=>window.insideDistrict(x,z)", arg=[x,z])
+    page.evaluate("window.reviewCamera([39.6,17.4,31.8],[73.8,3,63.6])")
+    capture("canal-skyline")
     for view, label in [
         ("bandstand", "Bandstand"),
         ("gardens", "Mill gardens"),
@@ -581,7 +588,7 @@ def exercise_city(page, ready, capture):
     with page.expect_download() as downloaded:
         page.click("#save")
     project = json.loads(downloaded.value.path().read_bytes())
-    assert project["track"] == "City_1.sb" and project["source"] == "City_1-layout-14" and project["terrain"]
+    assert project["track"] == "City_1.sb" and project["source"] == "City_1-layout-15" and project["terrain"]
     assert project["changes"]["Cola1"][3] == 42
     page.select_option("#track", "Beach_1")
     ready("Beach_1")
@@ -591,6 +598,7 @@ def exercise_city(page, ready, capture):
     page.select_option("#track", "Beach_1")
     ready("Beach_1")
     assert page.is_hidden("#districtView")
+    assert page.evaluate("window.horizonHidden()")
     assert page.is_visible("#playtest") and page.is_enabled("#quick")
 
 
@@ -614,6 +622,10 @@ def exercise(page, url):
       camera.lookAt(...target);
       hot=true;
     };
+    window.insideDistrict=(x,z)=>horizon?.visible &&
+      camera.position.x===model.bounds[x>0?1:0][0] &&
+      camera.position.z===model.bounds[z>0?1:0][2];
+    window.horizonHidden=()=>!horizon.visible;
     """
     page.route("**/world.js", lambda route: route.fulfill(
         content_type="text/javascript", body=(ROOT / "world.js").read_text(encoding="utf-8") + camera))

@@ -10,6 +10,7 @@ import {examples,archivedProjects,makeCity,exportCity} from './city.js';
 import {streetMeshes,objectHeight} from './street-props.js';
 import {driver,chaseCar,lapClock} from './city-drive.js';
 import {citySurfaces} from './city-art.js';
+import {cityHorizon} from './city-horizon.js';
 const $=id=>document.getElementById(id);
 const vec=(...a)=>new T.Vector3(...a);
 const clamp=T.MathUtils.clamp;
@@ -72,6 +73,7 @@ const sky=new T.Mesh(new T.SphereGeometry(640,36,24),new T.ShaderMaterial({
   fragmentShader:'varying float h; uniform bool night; void main(){ float t=smoothstep(-.06,.45,h); gl_FragColor=vec4(night?mix(vec3(.29,.26,.45),vec3(.025,.055,.16),t):mix(vec3(.86,.91,.94),vec3(.31,.63,.87),t),1.); }'
 }));
 scene.add(sky);
+let horizon;
 const ambient=new T.HemisphereLight(0xfff9ea,0x8292a5,1.66);
 scene.add(ambient);
 const sun=new T.DirectionalLight(0xffefcf,2.1);
@@ -328,6 +330,11 @@ function remake(){
   $('textureLabel').textContent=model.demo?'City textures':'Game textures';
   $('lightLabel').textContent=model.demo?'Shadows':'Baked lighting';
   sky.material.uniforms.night.value=!!model.night;
+  if(model.skyline&&!horizon){
+    horizon=cityHorizon(model.cityScale);
+    scene.add(horizon);
+  }
+  if(horizon)horizon.visible=!!model.skyline;
   scene.fog.color.setHex(model.night?0x373566:0xbed9e6);
   scene.fog.density=model.shortcuts ? .005 : model.demo ? .012 : .004;
   ambient.color.setHex(model.night?0x7797e8:0xfff9ea);
@@ -590,6 +597,15 @@ function goMesh(){
   $('finder').close();
   focusParts(bounds,[part]);
 }
+// Stay on the inside of the street fronts. The normal vertical bounds
+// describe objects, so leave enough headroom for the overhead camera.
+function limitCityCamera(){
+  if(!model.skyline)return;
+  const [lo,hi]=model.bounds,p=camera.position;
+  p.x=clamp(p.x,lo[0],hi[0]);
+  p.z=clamp(p.z,lo[2],hi[2]);
+  p.y=clamp(p.y,-6*model.cityScale,480*model.cityScale);
+}
 function focusParts(bounds,parts){
   stopRide();
   if(parts.some(part=>part[6]))$('shapes').checked=true;
@@ -598,6 +614,12 @@ function focusParts(bounds,parts){
   const center=bounds.getCenter(vec());
   const distance=Math.max(1.4,bounds.getSize(vec()).length()*1.08/Math.min(1,camera.aspect));
   camera.position.copy(center).addScaledVector(vec(1,.68,-.44).normalize(),distance);
+  if(model.skyline){
+    const p=camera.position;
+    limitCityCamera();
+    p.y=center.y+Math.sqrt(Math.max(0,distance**2-(p.x-center.x)**2-(p.z-center.z)**2));
+    limitCityCamera();
+  }
   camera.lookAt(center);hot=true;
   if(document.activeElement!==$('sceneTree'))canvas.focus();
 }
@@ -1120,6 +1142,7 @@ function frame(time){
     camera.translateZ(axis('KeyS','KeyW')*speed);
     camera.position.y+=axis('KeyE','KeyQ')*speed;hot=true;
   }
+  if(!car)limitCityCamera();
   if(!$('target').hidden&&hot)previewStart();
   if(drag?.before&&!drag.tree)sculpt(dt);
   else if(hot){
