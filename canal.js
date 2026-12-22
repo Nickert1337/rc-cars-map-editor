@@ -1,5 +1,6 @@
 import * as T from './three.module.min.js';
 import {objectHeight} from './street-props.js';
+import {buildFishMarket} from './fish-market.js';
 
 // X, Z, road elevation and half-width. The two visits to (-14, 0) are
 // separated by the upper floor of the warehouse.
@@ -525,7 +526,7 @@ export function buildCanal(model,kit){
     for(let i=0;i<32;i++)for(let j=0;j<2;j++)
       box((i-15.5)*.24,.027,j*.24,.24,.02,.24,(i+j)%2?ivory:iron);
   });
-  place('Chicane barrier',model.cityScale<1?23.1:23.65,3.87,20,.17,()=>{
+  if(!kit.fishMarket)place('Chicane barrier',model.cityScale<1?23.1:23.65,3.87,20,.17,()=>{
     box(0,.47,0,2.16,.5,.18,red);
     for(const s of [-1,1]){
       box(.81*s,.42,0,.14,.88,.36,wood);
@@ -800,6 +801,7 @@ export function buildCanal(model,kit){
     at(p.y,()=>lamp(p.x,p.z,number++));
   }
   for(const i of [1.46,4.2,9.2,12.7,17,19,21,24.5,26.3,29,32.8,35,40.5,48.5,51.4,54.46]){
+    if(kit.fishMarket&&i===1.46){number++;continue}
     const p=road(i,-2.62);
     at(p.y,()=>crate(p.x,p.z,number++));
   }
@@ -1118,6 +1120,7 @@ export function buildCanal(model,kit){
       },s*1.7);
     });
   }
+  if(kit.fishMarket)buildFishMarket(model,kit,place);
   if(detailed)seatProps(model);
   if(model.cityScale<1){
     scaleDistrict(model);
@@ -1133,6 +1136,10 @@ export function buildCanal(model,kit){
         [44.14,-1.53,'Conus'],[50.85,-1.56,'Tonic']
       ];
       const counts={};
+      if(kit.fishMarket){
+        spots[2]=[.53,1.67,'Cola'];
+        spots[3]=[1.12,-4.06,'Conus'];
+      }
       for(const [s,lane,kind] of spots){
         const p=road(s,lane),x=p.x*model.cityScale,z=p.z*model.cityScale;
         const name=kind+(counts[kind]=(counts[kind]||0)+1);

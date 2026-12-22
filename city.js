@@ -62,8 +62,9 @@ export function exportCity(model,xyz,changes={}){
 export function makeCity(key,source){
   const canal=key==='City_1',market=key==='City_2',night=key==='City_3';
   if(!canal&&(!Object.hasOwn(archivedProjects,key)||!source))throw Error('Unknown example');
-  const current=key+'-layout-'+(canal?11:4);
-  const loose=canal&&(!source||source===current);
+  const current=key+'-layout-'+(canal?12:4);
+  const fishMarket=canal&&(!source||source===current);
+  const loose=fishMarket||canal&&source==='City_1-layout-11';
   const compact=loose||canal&&source==='City_1-layout-10';
   const abutments=compact||canal&&source==='City_1-layout-9';
   const waterfront=abutments||canal&&source==='City_1-layout-8';
@@ -540,7 +541,7 @@ export function makeCity(key,source){
   if(canal&&(nativePeople||source==='City_1-layout-4')){
     model.source=source||current;
     if(loose)model.objects={};
-    buildCanal(model,{section,object,splitStart,at,shape,box,pole,rod,board,ball,house,treeAt,lamp,boat,
+    buildCanal(model,{fishMarket,section,object,splitStart,at,shape,box,pole,rod,board,ball,house,treeAt,lamp,boat,
       bicycle,crate,wheel,shopper,windowPane,cap});
     model.stock=palette.map(name=>stockName(name,district));
     for(const geo of [cube,cylinder,sphere,wheel,cone,cap,leaves])geo.dispose();

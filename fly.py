@@ -233,6 +233,7 @@ def server(initial=None, *, session=None):
               "city.js":ROOT/"city.js", "city-art.js":ROOT/"city-art.js",
               "vehicle.js":ROOT/"vehicle.js", "street-props.js":ROOT/"street-props.js",
               "city-drive.js":ROOT/"city-drive.js", "canal.js":ROOT/"canal.js",
+              "fish-market.js":ROOT/"fish-market.js",
               "view-batches.js":ROOT/"view-batches.js",
               "mesh-index.js":ROOT/"mesh-index.js", "people.js":ROOT/"people.js",
               "handles.js":ROOT/"handles.js", "spawn.js":ROOT/"spawn.js"}

@@ -213,9 +213,42 @@ def exercise_city(page, ready, capture):
           if(previousSpan.xyz.length!==330253*3||previousSpan.cityScale!==1)results.push('Canal layout 9 changed');
           const staticStreet=makeCity(key,'City_1-layout-10');
           if(staticStreet.triangles.length!==236864*3||staticStreet.objects)results.push('Canal layout 10 changed');
+          const oldStreet=makeCity(key,'City_1-layout-11');
+          if(oldStreet.xyz.length!==330253*3||oldStreet.triangles.length!==231044*3||
+             !oldStreet.parts.some(([name])=>name==='Chicane barrier')||oldStreet.iceFaces)
+            results.push('Canal layout 11 changed');
           const scale=m.cityScale;
           if(scale!==.6||Object.keys(m.objects).length!==15||m.parts.some(([n])=>n.startsWith('Soda can')))
             results.push('Missing dynamic street objects or duplicate static geometry');
+          // Drive both market lines from the same spawn at the same target speed.
+          function marketRun(bypass){
+            const via=m.route.slice(0,5).map(n=>new T.Vector3().fromArray(m.markers[n]));
+            if(bypass){
+              const points=[[26.85,26.8],[27.83,22.9],[27.62,18],[25,14.4]];
+              via.splice(1,2,...points.map(([x,z])=>
+                new T.Vector3(x*scale,m.ground(x*scale,z*scale,2.4),z*scale)));
+            }
+            const line=new T.CatmullRomCurve3(via).getSpacedPoints(400);
+            const car=driver(m,m.xyz,m.markers.Player);
+            let pos=0,wet=0;
+            for(let frame=0;frame<300;frame++){
+              const distance=k=>car.position.distanceToSquared(line[k]);
+              while(pos<399&&distance(pos+1)<distance(pos))pos++;
+              const target=line[Math.min(400,pos+29)];
+              const angle=Math.atan2(target.x-car.position.x,target.z-car.position.z)-car.yaw;
+              const steering=-T.MathUtils.clamp(Math.atan2(Math.sin(angle),Math.cos(angle))*6,-1,1);
+              const hit=car.advance(1/60,car.speed>6?0:1,steering);
+              const {x,y,z}=car.position;
+              if(hit||car.airborne)throw Error('Market contact at '+frame+': '+(hit||'jump'));
+              if(probe(x,y,z).icy)wet++;
+              if(z<13*scale){
+                if(bypass?wet!==0:wet<15)results.push(['Market ice coverage',bypass,wet]);
+                return frame;
+              }
+            }
+            throw Error('Market run timed out');
+          }
+          if(marketRun(false)>=marketRun(true))results.push('Market shortcut should save time');
           const firstCan=new T.Vector3().fromArray(m.markers.Cola1);
           const testCar=driver(m,m.xyz,m.markers.Player);
           const can=testCar.motion.bodies.find(b=>b.name==='Cola1');
@@ -416,15 +449,15 @@ def exercise_city(page, ready, capture):
           const car=driver(m,xyz,start);
           let hit;
           for(let j=0;j<600&&!hit;j++)hit=car.advance(.05,1,0);
-          if(hit!=='Chicane barrier')results.push([key,hit]);
+          if(hit!=='Fish delivery van')results.push([key,hit]);
           return start[2]-car.position.z;
         }
         const moved=m.xyz.slice();
-        const [,first,count]=m.parts.find(([name])=>name==='Chicane barrier');
+        const [,first,count]=m.parts.find(([name])=>name==='Fish delivery van');
         const center=new T.Box3().setFromArray(moved.slice(3*first,3*(first+count))).getCenter(p);
         for(let i=first;i<first+count;i++){
-          moved[i*3]+=start[0]-center.x;
-          moved[i*3+2]+=start[2]-1.6-center.z;
+          moved[i*3]+=start[0]-center.x+1.45*m.cityScale;
+          moved[i*3+2]+=start[2]-1.6-2*m.cityScale-center.z;
         }
         if(key==='City_1'){
           const {viewBatches}=await import('./view-batches.js');
@@ -482,6 +515,7 @@ def exercise_city(page, ready, capture):
         < document.querySelector('#viewButtons').getBoundingClientRect().top""")
     capture("city-1")
     for view, eye, target in [
+        ("fish-market", [23.65, 5.26, 32.6], [23.83, 5.05, 26.4]),
         ("street", [24.7, 5.32, 34.8], [24.5, 4.2, 29]),
         ("m013", [13.890058, 2.370516, 5.449072], [11.487357, 2.286874, 4.232288]),
         ("jump", [-31, 9.5, -28], [-10, 4.1, -30]),
@@ -518,14 +552,14 @@ def exercise_city(page, ready, capture):
     page.fill("#yaw", "42")
     page.click("#transform button[type=submit]")
     page.click("#sceneMode")
-    page.fill("#sceneSearch", "Chicane barrier")
-    page.locator("#sceneTree .label").filter(has_text="Chicane barrier").click()
+    page.fill("#sceneSearch", "Fish delivery van")
+    page.locator("#sceneTree .label").filter(has_text="Fish delivery van").click()
     page.fill("#moveX", ".3")
     page.click("#changeMesh button[type=submit]")
     with page.expect_download() as downloaded:
         page.click("#save")
     project = json.loads(downloaded.value.path().read_bytes())
-    assert project["track"] == "City_1.sb" and project["source"] == "City_1-layout-11" and project["terrain"]
+    assert project["track"] == "City_1.sb" and project["source"] == "City_1-layout-12" and project["terrain"]
     assert project["changes"]["Cola1"][3] == 42
     page.select_option("#track", "Beach_1")
     ready("Beach_1")

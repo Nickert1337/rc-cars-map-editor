@@ -9,6 +9,7 @@ export function vehicle(position,yaw,ground,move,crowd,motion){
   let pitch=0,roll=0,pitchRate=0,rollRate=0,heave=0,springRate=0;
   let airborne=false,airTime=0,lastJump=0,braking=false,elapsed=0,missed=null;
   const wheels=new Float64Array(4);
+  let icy=false;
 
   function suspension(initial=false){
     const dx=Math.sin(yaw),dz=Math.cos(yaw);
@@ -44,14 +45,15 @@ export function vehicle(position,yaw,ground,move,crowd,motion){
       // Resolve velocity along the chassis and across the tyres. A locked
       // rear axle reduces lateral grip while the car still has momentum.
       const drive=braking?0:gas*6.4;
-      const resistance=handbrake?8:braking?12:gas?0:2.1;
+      const resistance=(handbrake?8:braking?12:gas?0:2.1)*(icy?.42:1);
       speed+=tick*(drive-.43*speed-(Math.abs(speed)>.12?2.8*Math.sin(pitch):0));
       speed=Math.sign(speed)*Math.max(0,Math.abs(speed)-resistance*tick);
       speed=clamp(speed,-3.6,9);
       const change=-steering*clamp(speed*1.6,-2.65,2.65)*(handbrake?1.5:1)*tick;
       yaw+=change;
       const c=Math.cos(change),s=Math.sin(change);
-      [speed,slip]=[speed*c+slip*s,(slip*c-speed*s)*Math.exp(-(handbrake?3:44)*tick)];
+      const grip=handbrake?3:icy?6:44;
+      [speed,slip]=[speed*c+slip*s,(slip*c-speed*s)*Math.exp(-grip*tick)];
     }
     const dx=Math.sin(yaw),dz=Math.cos(yaw);
     const vx=speed*dx+slip*dz,vz=speed*dz-slip*dx;
@@ -81,6 +83,7 @@ export function vehicle(position,yaw,ground,move,crowd,motion){
         lastJump=airTime;springRate=-Math.min(1.7,airTime*2.4);airTime=0;
       }
       airborne=!!next.airborne;
+      icy=!!next.icy;
       if(airborne)airTime+=dt;
       position.set(x,next.floor,z);
       spin+=speed*dt/.116;

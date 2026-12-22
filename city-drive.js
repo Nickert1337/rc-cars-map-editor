@@ -34,20 +34,24 @@ export function cityCollision(model,xyz,crowd=null){
         }
     }
   }
-  function ground(x,y,z){
+  function ground(x,y,z,contactInfo){
     const faces=grid.get(index(cell(x),cell(z)))||[];
     ray.origin.set(x,y+.13,z);
     let floor=-Infinity;
     for(const face of faces){
       if(face.up<.76||face.min>ray.origin.y||face.max<y-.34||face.max<=floor)continue;
       read(face.i);
-      if(ray.intersectTriangle(tri.a,tri.b,tri.c,true,contact))floor=Math.max(floor,contact.y);
+      if(ray.intersectTriangle(tri.a,tri.b,tri.c,true,contact)&&contact.y>floor){
+        floor=contact.y;
+        if(contactInfo&&model.iceFaces)contactInfo.icy=model.iceFaces.has(face.i/3);
+      }
     }
     return floor;
   }
   function probe(x,y,z,air=false){
     const faces=grid.get(index(cell(x),cell(z)))||[];
-    const floor=ground(x,y,z);
+    const result={};
+    const floor=result.floor=ground(x,y,z,result);
     if(!Number.isFinite(floor)&&!air)return {hit:'Edge of road'};
     const height=air?y:floor;
     bounds.min.set(x-radius,height+.15,z-radius);
@@ -66,7 +70,7 @@ export function cityCollision(model,xyz,crowd=null){
         return {hit:face.name,wall};
       }
     }
-    return {floor};
+    return result;
   }
   probe.ground=ground;
   return probe;

@@ -45,7 +45,11 @@ The [City generator](city.js) builds the course in the browser. The [material lo
 
 ![The Canal Loop starting grid and first descent](docs/screenshots/city-1.png)
 
-Layout 11 keeps the compact streets introduced in layout 10. The starting street is six units wide. The cars and pedestrians keep their original size.
+Layout 12 opens with a fish market on the six-unit-wide starting street. Follow the yellow arrows to pass the delivery van on the right, or line up between its wheels for a shorter run into the first bend. Search **Fish market** in the Scene tree to edit the van, herring counter, crates and spilled fish separately. Saved layout 11 projects keep the original chicane.
+
+![The two lines past the herring stall and delivery van](docs/screenshots/canal-fish-market.png)
+
+The browser simulation used for testing reduces lateral grip and braking on the ice. The RC Cars export keeps the paving surface and the van's collision geometry. Native ice handling is unverified.
 
 **Test in RC Cars** starts a minimized race at the first gate. Open the game from the taskbar and drive straight ahead to knock the first cans down the street. Quit to restore Urban 2. Save your project separately to keep your edits.
 

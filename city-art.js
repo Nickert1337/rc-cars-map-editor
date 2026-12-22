@@ -195,7 +195,7 @@ function contactMap(model,xyz){
   c.width=2048;c.height=1024;
   const g=c.getContext('2d'),map=new T.CanvasTexture(c);
   map.flipY=false;
-  const props=model.parts.filter(([name])=>/^(Soda can |Lost parcel|Roadworks cone|Tulip stall|Produce crate|Quayside shipment|Forklift|Coffee |Quay lamp|Canal bicycle|Overturned|Spilled|Striped trestle|Excavator$|Handcart|Quay bollard|Bend chevrons|Loose bricks|Mooring lines)/.test(name));
+  const props=model.parts.filter(([name])=>/^(Fish delivery van|Herring counter|Slatted fish crates|Soda can |Lost parcel|Roadworks cone|Tulip stall|Produce crate|Quayside shipment|Forklift|Coffee |Quay lamp|Canal bicycle|Overturned|Spilled|Striped trestle|Excavator$|Handcart|Quay bollard|Bend chevrons|Loose bricks|Mooring lines)/.test(name));
   const box=new T.Box3(),point=new T.Vector3();
   function draw(){
     g.fillStyle='white';g.fillRect(0,0,c.width,c.height);
@@ -226,6 +226,13 @@ export async function citySurfaces(model,xyz,names){
   const gameMaps=new Set(),contacts=tiles?contactMap(model,xyz):null;
   // Batch by material while keeping the editor's original vertex numbers.
   const geom=new T.BufferGeometry(),batches=new Map(),maps=new Map(),materials=[];
+  if(model.iceFaces){
+    const mask=new Uint8Array(xyz.length/3);
+    for(const f of model.iceFaces){
+      for(let i=f*3;i<f*3+3;i++)mask[model.triangles[i]]=255;
+    }
+    geom.setAttribute('ice',new T.BufferAttribute(mask,1,true));
+  }
   for(const [,,,solid,offset,count] of model.parts){
     for(let i=offset;i<offset+count;i++){
       const id=model.materials[i],key=id*2+Number(solid);
@@ -271,7 +278,21 @@ export async function citySurfaces(model,xyz,names){
           float occlusion=texture2D(contactMap,uvPlan).r;
           diffuseColor.rgb *= mix(1.,occlusion,.84);
           diffuseColor.rgb *= (.88+.66*wear)*mix(vec3(1.),vec3(.31,.43,.32),waterline);`);
+        if(name==='setts'&&model.iceFaces){
+          shader.vertexShader='attribute float ice; varying float spill;\n'+shader.vertexShader.replace(
+            '#include <begin_vertex>','#include <begin_vertex>\n spill=ice;');
+          shader.fragmentShader='varying float spill;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+            if(spill>0.){
+              float frost=texture2D(map,vMapUv*1.95).g;
+              float glint=pow(1.-abs(normalize(vViewPosition).y),3.);
+              float wet=smoothstep(.35,1.,spill*.87+.66*frost-.13);
+              vec3 haze=vec3(.17,.34,.51)*(.22+frost*1.9);
+              outgoingLight=mix(outgoingLight,outgoingLight*.63+haze*(.45+glint),wet);
+            }
+            #include <opaque_fragment>`);
+        }
       };
+      mat.customProgramCacheKey=()=>name==='setts'&&model.iceFaces?'iced':'dry';
     }
     if(model.shortcuts&&model.nativePeople&&name==='water'){
       mat.onBeforeCompile=shader=>{

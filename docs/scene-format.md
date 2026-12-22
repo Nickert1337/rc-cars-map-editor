@@ -75,6 +75,10 @@ Opening an explicit City project while an export of that same example occupies U
 
 The editor times simulated seconds and checks gates in sequence with a 1.9-unit horizontal radius and a 1.3-unit height tolerance. The headless browser drives the main route and a line using all three shortcuts with the same vehicle integrator, steering toward a point ahead of the car. It checks that both laps finish and that the shortcut lap is faster. These times describe the preview physics only.
 
+Layout 12 adds the [fish market](../fish-market.js) between the start and the first downhill bend. The van, counter, crates and tub are solid. The scattered ice and fish have no collision. The two movable cans at the start keep their original positions. A third can and a cone move to the sides of the market.
+
+The generator tags triangles on the first two road strips using their unscaled centroids in the van's local coordinates. The renderer interpolates a vertex mask over the existing paving. The vehicle uses the closest supporting triangle to select braking and lateral grip. Moving the van does not move the spill. Terrain edits move the affected triangles and their grip together. The game export keeps the original paving material. Headless checks drive both lines to the same exit and verify that the outer line stays dry.
+
 ## City export
 
 [city_export.py](../city_export.py) validates buffers, per-object vertex and face ranges, material references and ordered markers. It builds an Urban 2 scene using the installed slot header and local texture references. It splits meshes into batches of at most 384 triangles, stores normals, base UVs and lighting UVs, and separates alpha foliage. Each mesh keeps its collision flags. The exporter creates conservative per-cell face masks and a visibility table, then reads the scene and collision grid back before installation.
