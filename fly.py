@@ -174,7 +174,7 @@ def server(initial=None, *, session=None):
     assets = {"": ROOT/"world.html", "world.js": ROOT/"world.js", "boot.js": ROOT/"boot.js",
               "surfaces.js":ROOT/"surfaces.js", "hierarchy.js":ROOT/"hierarchy.js",
               "city.js":ROOT/"city.js", "city-art.js":ROOT/"city-art.js",
-              "city-drive.js":ROOT/"city-drive.js",
+              "city-drive.js":ROOT/"city-drive.js", "canal.js":ROOT/"canal.js",
               "handles.js":ROOT/"handles.js", "spawn.js":ROOT/"spawn.js"}
     for lib in ("three.module.min.js","three.core.min.js"):
         assets[lib] = ROOT/"node_modules"/"three"/"build"/lib

@@ -1,0 +1,521 @@
+import * as T from './three.module.min.js';
+
+// X, Z, road elevation and half-width. The two visits to (-14, 0) are
+// separated by the upper floor of the warehouse.
+const route=[
+  [24,36,4,5],[24,27,4,5],[26,18,3.8,5],[23,10,3.15,5],[14,5,1.65,4.6],
+  [3,1,.48,4],[-7,0,.24,3.7],[-14,0,.22,3.6],[-25,0,.22,3.9],[-36,3,.37,4],
+  [-45,1,.5,4],[-51,-7,1,4.35],[-49,-17,1.4,4],[-43,-26,.65,4],[-35,-29,.5,4],
+  [-25,-29,.5,4.2],[-21,-36,.6,3.6],[-25,-46,.38,3],[-21,-55,.38,3.1],[-12,-59,.48,3.2],
+  [-1,-57,.65,3.4],[5,-49,.95,3.6],[3,-39,.62,3.7],[5,-30,.5,4],[15,-29,.55,4.2],
+  [28,-33,1.15,5],[37,-43,2.88,5],[42,-53,4.72,4.5],[53,-56,5.25,4.1],[62,-49,5.12,4.4],
+  [60,-38,3.5,4.5],[50,-28,2.29,5],[45,-18,1.8,5.4],[34,-12,2.6,5.8],[17,-10,5.1,5.5],
+  [4,-14,6.78,4.7],[-8,-13,7.86,4.4],[-14,-7,8.2,4.1],[-14,1,8.2,4.2],[-14,11,8.2,4.2],
+  [-19,18,7.42,4.7],[-31,18,5.43,4.5],[-42,23,4.05,4.7],[-50,24,4,5],[-61,24,4.6,4.7],
+  [-68,32,5.6,4.2],[-66,41,3.7,4.5],[-57,51,2.26,4.9],[-49,52,2.26,4.8],[-36,51,2.65,4.65],
+  [-25,45,4.52,4.6],[-13,44,5.74,4.9],[-1,52,4.31,4.5],[8,60,3.2,4.3],[19,58,3.17,4.4],[24,49,4,4.9]
+];
+const gates=new Set([0,5,11,14,24,33,37,40,43,49,53]);
+const brick='#a64c32', ivory='#f6e5c4',iron='#233239',red='#bc4434',gold='#ecaa43',wood='#956035';
+const green='#145b51',pi=Math.PI,vec=(...a)=>new T.Vector3(...a);
+const curve=new T.CatmullRomCurve3(route.map(([x,z,y])=>vec(x,y,z)),true);
+const count=route.length;
+const widthAt=i=>T.MathUtils.lerp(route[Math.floor(i)%count][3],route[(Math.floor(i)+1)%count][3],i%1);
+function road(i,lane=0){
+  const t=i/count,p=curve.getPoint(t),d=curve.getTangent(t).setY(0).normalize();
+  const yaw=Math.atan2(d.x,d.z);
+  p.x+=lane*d.z;p.z-=lane*d.x;
+  return {x:p.x,y:p.y,z:p.z,yaw};
+}
+
+export function buildCanal(model,kit){
+  const {section,object,at,shape,box,pole,rod,board,ball,house,treeAt,lamp,boat,
+    bicycle,crate,wheel,shopper,windowPane,cap}=kit;
+  model.bounds=[[-86,-4,-78],[86,32,78]];
+  let gate=0,waypoint=0;
+  route.forEach(([x,z,y],i)=>{
+    const main=gates.has(i);
+    if(main){gate++;waypoint=0}
+    const name=main?'cp_'+gate:'cp_'+gate+'_'+(++waypoint);
+    model.route.push(name);model.types[name]=main?'Gate':'Waypoint';
+    model.markers[name]=[x,y+.08,z,T.MathUtils.radToDeg(road(i).yaw)];
+  });
+  model.types.Player='Start';
+  model.markers.Player=[24,4.48,38,180];
+  model.shortcuts=[
+    [[-25,-29],[-12,-29],[-8.6,-29],[6,-29]],
+    [[28,-33],[50,-28]],
+    [[-50,24],[-50,52]]
+  ];
+  model.starts=[
+    ['Barge jump',[-24,.98,-29,90]],
+    ['Timber pier',[28,1.63,-33,T.MathUtils.radToDeg(Math.atan2(22,5))]],
+    ['Warehouse',[-14,8.68,-6,0]],
+    ['Flower market',[-24,7.15,18,-90]],
+    ['Drain pipe',[-50,4.48,24,0]],
+    ['Wharf cellars',[3,.96,1,-95]]
+  ];
+  model.practice={label:'Drive section',start:model.starts[0][1]};
+
+  // Each strip is its own editable surface. Independent UVs on the banks
+  // keep brick courses horizontal even on steep slopes.
+  function grid(rows,material,tint,repeat=3){
+    const geometry=new T.BufferGeometry(),vertices=[],uv=[],tri=[];
+    const width=rows[0].length;
+    let v=0;
+    rows.forEach((row,i)=>{
+      if(i)v+=row[0].distanceTo(rows[i-1][0]);
+      let u=0;
+      row.forEach((point,j)=>{
+        if(j)u+=point.distanceTo(row[j-1]);
+        vertices.push(point.x,point.y,point.z);uv.push(u/repeat,v/repeat);
+        const a=i*width+j;
+        if(i&&j)tri.push(a-width-1,a-1,a-width,a-width,a-1,a);
+      });
+    });
+    geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    geometry.setIndex(tri);geometry.computeVertexNormals();
+    shape(geometry,0,0,0,1,1,1,tint,material);
+    geometry.dispose();
+  }
+  function place(name,x,y,z,yaw,build,solid=true){
+    at(y,()=>object(name,x,z,yaw,build,solid));
+  }
+  function trackside(name,i,lane,build,angle=0){
+    const {x,y,z,yaw}=road(i,lane);
+    place(name,x,y,z,yaw+angle,build);
+  }
+  const districts=[
+    [0,'Canal descent','tarmac'],[4,'Wharf cellars','stone'],[10,'West quay','pavers'],
+    [15,'Freight pontoons','timber'],[22,'Harbour bend','pavers'],[26,'Eastern hill','gravel'],
+    [32,'Warehouse climb','tarmac'],[37,'Warehouse floor','wood'],[40,'Flower market','pavers'],
+    [43,'Excavation','gravel'],[49,'Humpback bridge','stone'],[53,'Finish quay','tarmac']
+  ];
+  section('Canal basin');
+  object('Canal water',0,0,0,()=>box(0,-.78,0,170,.08,154,'white','water',5),false);
+  const openEdges=new Set([14,15,22,23,24,25,30,31,42,49]);
+  let district=0;
+  for(let i=0;i<count;i++){
+    if(i===districts[district+1]?.[0])district++;
+    const [start,label,material]=districts[district];
+    if(i===start)section(label);
+    const elevated=i===37||i===38;
+    const pontoon=i>=16&&i<21;
+    const dirt=i>=43&&i<49;
+    const rows=[];
+    for(let n=0;n<=12;n++){
+      const s=i+n/12,w=widthAt(s),row=[];
+      for(let j=-6;j<=6;j++){
+        const {x,y,z}=road(s,w*j/6);
+        const camber=(s>43&&s<47 ? .002+.014*Math.sin(pi*(s-43)/4)**2 : .002)*j*Math.abs(j);
+        const rut=dirt ? .044*Math.sin(s*9.5)*Math.sin(j*.73)*Math.sin(pi*(s-43)/6):0;
+        row.push(vec(x,y+camber+rut,z));
+      }
+      rows.push(row);
+    }
+    object(label+' '+(i-start+1),0,0,0,()=>{
+      grid(rows,material,wood,material==='timber'?2.2:3.8);
+      for(const side of [-1,1]){
+        const wall=rows.map(row=>{
+          const top=row[side<0?0:12],bottom=top.clone();
+          bottom.y=elevated?7.62:-1.6;
+          return side<0?[bottom,top]:[top,bottom];
+        });
+        grid(wall,pontoon?'steel':'masonry',brick);
+      }
+    });
+    // Low coping runs along the outside edge, with deliberate gaps at the forks.
+    if(!dirt&&!elevated&&!openEdges.has(i)){
+      object('Coping '+(i+1),0,0,0,()=>{
+        for(const side of [-1,1]){
+          const curb=rows.map(row=>{
+            const edge=row[side<0?0:12],inner=row[side<0?1:11];
+            const a=edge.clone().add(vec(0,.067,0)),b=a.clone().lerp(inner,.36);
+            b.y=a.y;
+            return side<0?[edge,a,b,b.clone().add(vec(0,-.099,0))]:
+              [b.clone().add(vec(0,-.099,0)),b,a,edge];
+          });
+          grid(curb,pontoon?'timber':'concrete',ivory,1.3);
+        }
+      });
+      if([2,4,8,9,10,11,12,16,18,19,20,26,27,28,29,32,33,34,35,36,39,50,51,52,53,54].includes(i)){
+        for(const side of [-1,1]){
+          if(i<14&&side<0)continue;
+          object('Waterfront railing',0,0,0,()=>{
+            let last;
+            for(let k=0;k<=4;k++){
+              const s=i+k/4,{x,y,z}=road(s,side*(widthAt(s)-.29));
+              if(k>0&&k<4)pole(x,y+.51,z,.044,1.04,iron);
+              if(last)for(const h of [.46,.99])
+                rod([last.x,last.y+h,last.z],[x,y+h,z],.05,iron);
+              last={x,y,z};
+            }
+          });
+        }
+      }
+    }
+    if(elevated||dirt||openEdges.has(i))continue;
+    for(const side of [-1,1]){
+      const {x,z,y,yaw}=road(i,side*(widthAt(i)-.3));
+      place(pontoon?'Mooring cleat':'Quay bollard',x,y,z,yaw,()=>{
+        pole(0,.39,0,.115,.81,iron);
+        pole(0,.68,0,.122,.14,ivory);
+        pole(0,.85,0,.16,.085,iron);
+      });
+    }
+  }
+
+  // Shortcut decks start inside each approach. Raised edges are paint,
+  // leaving the whole usable width clear for an angled landing.
+  function deck(name,a,b,width,finish='timber'){
+    const [x,z,y]=a,dx=b[0]-x,dz=b[1]-z,dy=b[2]-y;
+    const span=Math.hypot(dx,dz),len=Math.hypot(span,dy),tilt=-Math.atan2(dy,span);
+    place(name,x+dx/2,(y+b[2])/2,z+dz/2,Math.atan2(dx,dz),()=>{
+      box(0,-.086,0,width,.17,len+.075,wood,finish,1.7,tilt);
+      for(const side of [-1,1])box(side*(width/2-.07),.002,0,.13,.024,len,red,'redPaint',1,tilt);
+    });
+  }
+  section('Barge shortcut');
+  deck('Run-up',[-28,-29,.5],[-16.5,-29,.5],3.7);
+  deck('Launch pallet',[-16.5,-29,.5],[-12,-29,1.92],3.15);
+  deck('Landing on cargo',[-8.6,-29,1.21],[-4,-29,.5],3.7);
+  deck('Barge deck',[-4,-29,.5],[9,-29,.5],3.85);
+  place('Freight barge',-4,.44,-29,0,()=>{
+    box(0,-.8,0,10.3,1.42,5.1,iron);
+    box(0,-.18,0,10.38,.22,5.17,red);
+    for(const side of [-1,1])for(let i=-4;i<=4;i+=2)
+      shape(wheel,i,-.43,side*2.62,.39,.39,.39,iron);
+    box(3,.78,-1.98,3.4,1.8,1.14,green);
+    windowPane(3,1,-1.38,2.8,.85,false);
+    box(3,1.77,-1.98,3.65,.19,1.4,ivory);
+  });
+  place('Rowboat below jump',-10.31,-.5,-29,0,()=>{
+    box(0,0,0,1.65,.55,5.32,green);
+    for(const s of [-1,1])box(s*.82,.36,0,.12,.43,5.3,wood);
+    for(const i of [-2,0,2])box(0,.42,i,1.63,.12,.4,wood);
+  });
+  section('Eastern shortcut');
+  deck('Timber pier',[28,-33,1.15],[50,-28,2.29],2.08);
+  for(let i=1;i<=4;i++)for(const side of [-1,1]){
+    place('Jetty piling',28+4.4*i,0,-33+i+side*1.16,0,()=>{
+      pole(0,.5,0,.13,4,wood);pole(0,2.47,0,.135,.21,ivory);
+    });
+  }
+
+  section('Drain shortcut');
+  deck('Cut into bank',[-50,24,4],[-50,29.3,4],3.7,'gravel');
+  deck('Trench bed',[-50,29.3,4],[-50,46.6,2.32],3.7,'gravel');
+  deck('Return to quay',[-50,46.6,2.32],[-50,49.2,2.3],3.7,'gravel');
+  // A hollow concrete barrel with an open bore and a flat driving strip.
+  object('Concrete drain pipe',0,0,0,()=>{
+    const rows=[];
+    for(let k=0;k<=9;k++){
+      const z=31+k*1.55,y=4-(z-29.3)*1.68/17.3;
+      const ring=[];
+      for(let j=0;j<=20;j++){
+        const angle=2*pi*j/20;
+        ring.push(vec(-50+1.6*Math.sin(angle),y+1.59-1.6*Math.cos(angle),z));
+      }
+      rows.push(ring);
+    }
+    grid(rows,'concrete',ivory,2.9);
+    const outer=rows.map(r=>r.map((v,i)=>v.clone().add(vec(.2*Math.sin(i*pi/10),-.2*Math.cos(i*pi/10),0))));
+    grid(outer.map(r=>r.slice().reverse()),'concrete',ivory);
+    grid([outer[0],rows[0]],'stone',ivory);
+    grid([rows.at(-1),outer.at(-1)],'stone',ivory);
+  });
+
+  // Street furniture follows the bank, independent of the racing markers.
+  function cargo(x,z,y,size=1){
+    box(x,y+size*.5,z,size,size,size,wood,'wood',1.8);
+    for(const s of [-1,1]){
+      box(x+s*.44*size,y+size*.5,z,size*.1,size*1.04,size*1.04,'#674530');
+      box(x,y+size*(.5+s*.44),z,size*1.04,size*.1,size*1.045,'#674530');
+    }
+    rod([x-size*.42,y+.1*size,z-size*.53],[x+size*.42,y+.92*size,z-size*.53],.052,wood);
+  }
+  function boards(name,x,y,z,yaw,text,fast=false){
+    place(name,x,y,z,yaw,()=>{
+      pole(0,.68,0,.065,1.4,iron);
+      board(text,0,1.37,0,2.1,.64,fast?'#be482b':'#195649');
+      box(0,.93,0,2.14,.085,.12,fast?gold:ivory);
+    });
+  }
+  section('Quay start');
+  place('Start arch',24,4,36,pi,()=>{
+    for(const s of [-1,1]){
+      box(s*3.98,2,0,.24,4,.35,green);
+      for(let j=0;j<4;j++)box(s*3.98,.25+j*.52,0,.26,.23,.37,ivory);
+    }
+    board('KADE',0,3.8,0,8.48,1.1,'#18483c');
+    for(let i=0;i<32;i++)for(let j=0;j<2;j++)
+      box((i-15.5)*.24,.027,j*.24,.24,.02,.24,(i+j)%2?ivory:iron);
+  });
+  place('Chicane barrier',23.65,3.87,20,.17,()=>{
+    box(0,.47,0,2.16,.5,.18,red);
+    for(const s of [-1,1]){
+      box(.81*s,.42,0,.14,.88,.36,wood);
+      box(.47*s,.47,0,.37,.49,.21,ivory);
+    }
+  });
+  section('Wharf arches');
+  // The vault carries the upper road. Its walls stop short of the lower lane.
+  place('Brick underpass',-14,0,0,0,()=>{
+    for(const side of [-1,1]){
+      box(0,3.5,side*4.44,10,8.9,1.32,brick,'brick',2.2);
+      box(0,1,side*3.79,10,.22,.21,ivory);
+      for(let k=0;k<8;k++){
+        const a=(k+.5)*pi/16;
+        box(0,2.7+3.99*Math.sin(a),side*3.99*Math.cos(a),10.32,.93,.84,brick,'brick',2,side*a);
+      }
+    }
+    box(0,7.26,0,10,1.24,9.3,brick,'masonry',2.5);
+    for(const x of [-3,0,3])pole(x,5.64,0,.37,.19,gold,cap,'glow');
+  });
+  for(let i=0;i<6;i++){
+    const x=i<3?-6.65+i*4.6:-21.44-(i-3)*4.6;
+    place('Wharf cellar '+(i+1),x,0,-4.55,0,()=>{
+      box(0,1.37,-2.36,4.59,5.74,4.82,brick,'brick',2.1);
+      box(0,4.21,-1.89,4.59,.18,4,ivory);
+      box(0,1.52,.14,2.65,2.71,.21,green,'woodPaint',1.6);
+      for(const side of [-1,1]){
+        box(side*1.43,1.13,.14,.23,2.4,.28,ivory);
+        for(let j=0;j<5;j++){
+          const a=(j+.5)*pi/10;
+          rod([side*1.45*Math.cos(a-pi/20),2.24+1.33*Math.sin(a-pi/20),.25],
+              [side*1.45*Math.cos(a+pi/20),2.24+1.33*Math.sin(a+pi/20),.25],.14,ivory);
+        }
+        box(.62*side,1.37,.28,1.2,.12,.08,iron);
+      }
+    });
+  }
+  place('Overturned delivery',-5,.28,-1.92,.1,()=>{
+    cargo(0,0,0,.88);
+    for(let j=0;j<8;j++)ball(-.64-j*.28,.14,.52+.37*Math.sin(j),.13,'#ed8729');
+  });
+  at(.25,()=>bicycle(-20,1.92,1));
+  section('Clock warehouse');
+  place('Warehouse shell',-14,8.2,1.4,0,()=>{
+    for(const s of [-1,1]){
+      box(4.32*s,2.7,0,.42,5.7,15.2,brick,'brick',2.5);
+      box(3.92*s,4.82,0,.36,.33,15.3,wood);
+      for(let j=-2;j<=2;j++){
+        box(4*s,2.67,j*3,.11,2.89,2.26,ivory,'lit');
+        box(3.88*s,2.4,j*3-1.42,.19,5.1,.24,wood);
+      }
+      box(0,5.39,s*7.52,8.8,2,.29,brick,'brick',2);
+      for(let j=0;j<4;j++)box(0,6.6+j*.42,s*7.52,7.67-1.79*j,.43,.27,brick,'brick',2.4);
+      for(let k=0;k<2;k++)box((k?1:-1)*3.54,2.24,s*7.62,1.55,4.54,.41,green,'woodPaint',2);
+      for(let k=0;k<9;k++)box(s*(k+.5)*.52,8.31-k*.28,0,.54,.32,16,red,'tiles',1.8);
+    }
+    box(0,6.29,-7.72,2.12,2.12,.12,ivory,'clock');
+    for(const j of [-6,-2,2,6]){
+      box(0,5,j,8.2,.28,.31,wood);
+      pole(0,4.71,j,.35,.21,gold,cap,'glow');
+    }
+  });
+  for(const s of [-1,1]){
+    place('Loading balcony',-14+4.62*s,8.2,1.4,s*pi/2,()=>{
+      for(let j=-2;j<=2;j++){
+        windowPane(j*2.85,2.77,.035,1.9,2.47,false);
+        for(const side of [-1,1])box(j*2.85+1.12*side,2.74,.06,.37,2.51,.18,green);
+        box(j*2.85,4.14,.11,2.76,.23,.32,ivory);
+      }
+      box(0,-.17,.41,14.95,.33,1.28,wood,'timber',2);
+      for(let j=-6;j<=6;j++)pole(j*1.14,.49,1,.047,1.07,iron);
+      for(const h of [.46,1])box(0,h,1,13.7,.065,.063,iron);
+      box(0,5.01,.92,.21,.23,2.85,iron);
+      rod([0,5,2.15],[0,2.34,2.15],.033,iron);
+      cargo(0,2.16,1.04,1.31);
+    });
+  }
+  place('Forklift and raised pallet',-11.12,8.22,2,0,()=>{
+    box(0,.72,0,1.87,1.23,1.42,'#e7a535');
+    for(const x of [-.61,.62])for(const s of [-1,1]){
+      rod([x,.43,s*.61],[x,.43,s*.88],.432,iron);
+      rod([x,.43,s*.87],[x,.43,s*.91],.22,gold);
+    }
+    box(-.98,1.45,0,.19,2.92,1.43,iron);
+    for(const z of [-.46,.46]){
+      box(-1.9,1.03,z,1.99,.11,.14,iron);
+      box(.76,1.78,z,.09,1.61,.09,iron);
+    }
+    box(.11,2.6,0,1.85,.13,1.54,gold);
+    box(-1.94,1.21,0,1.78,.19,1.54,wood);
+    cargo(-1.94,0,1.31,1.28);
+  });
+  place('Coffee shipment',-16.2,8.2,.8,.09,()=>{
+    for(const s of [-1,1])cargo(0,s*.81,0,1.51);
+    cargo(.1,0,1.51,1.31);
+    for(let j=0;j<4;j++)ball(.71,.34,1+j*.68,.48,'#bb9462',.78,'timber');
+  });
+  section('Tulip market');
+  function stall(i,side,shade){
+    const base=road(i,side*2.48),near=road(i-.12,side*2.48),far=road(i+.12,side*2.48);
+    const slope=(far.y-near.y)/Math.hypot(far.x-near.x,far.z-near.z);
+    const first=model.xyz.length;
+    trackside('Tulip stall',i,side*2.48,()=>{
+      for(const u of [-1,1])for(const v of [-1,1])
+        box(u*1.13,1.15,v*1.51,.1,2.45,.1,wood);
+      box(0,1.04,0,2.62,.16,3.44,wood,'timber',2);
+      for(let j=-5;j<=5;j++){
+        const tint=j%2?shade:ivory;
+        for(const v of [-1,1])box(j*.27,2.54,v*.96,.277,.08,2.04,tint,'plain',0,v*.28);
+        box(j*.27,2.07,-1.93,.273,.4,.06,tint);
+      }
+      board('TULPEN',0,2.11,-2.015,2.42,.48,green);
+      for(const u of [-1,1])for(let j=-1;j<=1;j++){
+        pole(u*.73,1.32,j,.33,.41,iron,cap);
+        for(let k=0;k<8;k++){
+          const x=u*.73+.22*Math.sin(k*2.4),z=j+.22*Math.cos(k*2.4);
+          rod([u*.73,1.43,j],[x,1.82,z],.027,green);
+          ball(x,1.85+(k%3)*.07,z,.123,[red,gold,'#df6581'][j+1],1.29);
+        }
+      }
+    });
+    // Keep the passage under the counter clear even on a steep descent.
+    for(let v=first;v<model.xyz.length;v+=3){
+      const offset=(model.xyz[v]-base.x)*Math.sin(base.yaw)+(model.xyz[v+2]-base.z)*Math.cos(base.yaw);
+      model.xyz[v+1]+=slope*offset;
+    }
+  }
+  stall(40.9,1,red);stall(41.55,-1,green);stall(42.4,1,'#356da1');
+  for(const i of [41.21,42.01]){
+    const p=road(i,-2.15),dx=Math.cos(p.yaw)*4.3,dz=-Math.sin(p.yaw)*4.3;
+    at(p.y,()=>shopper(p.x,p.z,dx,dz,i<42?green:red));
+  }
+  section('Roadworks');
+  place('Excavator',-62,4.74,28.7,pi*.4,()=>{
+    for(const s of [-1,1]){
+      box(s*.9,.4,0,.6,.81,3.52,iron);
+      for(let j=-2;j<=2;j++)box(s*.9,.79,j*.64,.65,.1,.22,wood);
+    }
+    box(0,1.3,0,2.57,.96,2.84,gold);
+    box(-.4,2.48,-.4,1.32,1.52,1.72,'#234859');
+    box(-.4,3.3,-.4,1.5,.18,1.96,gold);
+    rod([.72,1.58,.65],[.72,4.42,3],.29,gold);
+    rod([.72,4.42,3],[.72,1.16,4.6],.23,gold);
+    box(.72,1.01,4.61,.98,.89,1.1,iron);
+  });
+  for(let j=0;j<12;j++){
+    const i=44+j*.28;
+    trackside('Loose bricks',i,(j%2?1:-1)*(1.96+(j%3)*.37),()=>{
+      for(let k=0;k<3;k++)box(k*.18,.12,k*.35,.49,.26,.26,brick);
+    },j*.43);
+  }
+
+  // Blocks fill the islands between the lanes and support the terraces.
+  section('Quays and courtyards');
+  function block(name,x,z,w,d,y,finish='stone'){
+    place(name,x,y,z,0,()=>{
+      box(0,-(y+1.6)/2,0,w,y+1.4,d,brick,'masonry',2.4);
+      box(0,-.078,0,w+.12,.15,d+.12,ivory,finish,3.5);
+    });
+  }
+  block('East bank',43,29,28,64,3.72);
+  block('Start terrace',10,29,18,26,3.91);
+  block('West island',-32,-13.6,17,14,1.85);
+  block('Wharf roof garden',-4,-6,9,4,4);
+  block('Flower square',-29,29,24,10.6,3.87);
+  block('Outer quay',-66,-9,19,53,2.1);
+  block('Freight yard',-8,-69,76,8,2.07);
+  block('Canal gardens',-19,67,80,6,3.52);
+  block('Depot',69,-19,8,67,3.84);
+  block('Bridgehead',-26,-40,1.8,4,1.05);
+  block('Harbour island',-11,-44,11,14,.91);
+  block('Customs yard',21,-49,14,21,2.14);
+  block('South jetty',-67,60,32,8,2.28);
+  block('Builders yard',-60.6,36,9.5,10,3.34,'gravel');
+  block('Pier workshop',37,-22,5,6,1.7);
+  section('Gabled streets');
+  let number=0;
+  function terrace(x,z,y,yaw,n){
+    for(let i=0;i<n;i++){
+      const index=number++,u=i*6.46;
+      place('Canal house '+(index+1),x+Math.cos(yaw)*u,y,z-Math.sin(yaw)*u,yaw,()=>{
+        box(0,-(y+1.5)/2,-3,6.45,y+1.5,6,brick,'masonry',3);
+        house((index*5+3)%23);
+      });
+    }
+  }
+  terrace(32,3,3.72,-pi/2,9);
+  terrace(15,38,3.91,pi/2,4);
+  terrace(-58,9,2.1,pi/2,6);
+  terrace(-35,-65,2.07,0,9);
+  terrace(20,65,3.52,pi,9);
+  terrace(-19.8,26,3.87,pi,4);
+  terrace(-36,-7.4,1.85,pi,2);
+  terrace(66,-48,3.84,-pi/2,6);
+  terrace(-41,58,2.28,pi,5);
+  terrace(-13.9,-38,.91,0,2);
+  terrace(27,-53,2.14,-pi/2,2);
+  section('Boats and trees');
+  for(const [x,z] of [[15,10.7],[10,10],[4,9],[-6,8],[-29,11],[-40,-12],[10,-41],
+    [16,-19],[4,-23],[-20,36],[2,43],[45,3],[57,-11],[32,56]]){
+    at(.58,()=>boat(x,z,number++));
+  }
+  for(const [x,z,y] of [[30,24,3.72],[30,11,3.72],[18,33,3.91],[7,17,3.91],[5,39,3.91],
+    [-24,25,3.87],[-32,24,3.87],[-38,-10,1.85],[-2,-5,4],[-57,1,2.1],[-56.8,-19,2.1],
+    [50,3,3.72],[-9,-39,.91],[18,-40,2.14],[-22,64,3.52],[13,64,3.52]]){
+    at(y,()=>treeAt(x,z,number++));
+  }
+  for(const i of [0.55,1.8,3,4,6,8.5,10,12,14,22,26,29,31.8,34,35,40,41.8,50,52,55]){
+    const p=road(i,widthAt(i)-.73);
+    at(p.y,()=>lamp(p.x,p.z,number++));
+  }
+  for(const i of [1.46,4.2,9.2,12.7,17,19,21,24.5,26.3,29,32.8,35,40.5,48.5,51.4,54.46]){
+    const p=road(i,-2.62);
+    at(p.y,()=>crate(p.x,p.z,number++));
+  }
+  section('Quay repairs');
+  for(const x of [-53.4,-46.6]){
+    place('Trench wall',x,0,38,0,()=>{
+      box(0,.55,0,2.1,3.8,16,brick,'brick',2.4);
+      box(0,2.31,0,2.4,.51,16,wood,'gravel',2.5);
+      for(let j=0;j<5;j++)box(0,2.85,-7+j*3,2.13,.53,2.47,wood,'gravel',2.7,.095*(j-2));
+    });
+  }
+  for(const [x,z] of [[-53,30],[-47,30],[-53,46],[-47,46]]){
+    place('Striped trestle',x,z===30?3.64:2.08,z,.12,()=>{
+      for(const s of [-1,1])for(const u of [-1,1])box(s*.66,.53,.2*u,.099,1.18,.098,wood,'timber',2,.4*u);
+      for(let j=-3;j<=3;j++)box(j*.27,.86,0,.27,.39,.16,j%2?red:ivory);
+    });
+  }
+  section('Dockside crane');
+  place('Harbour crane',-9,.91,-38.1,0,()=>{
+    box(0,.42,0,3.8,.85,3,iron);pole(0,2.6,0,.91,4.42,gold);
+    box(0,5,0,2.84,2.3,2.75,gold);
+    windowPane(0,5.39,1.4,2.42,1.1,false);
+    for(const s of [-1,1]){
+      rod([s,4,1],[s*.38,10,9],.21,gold);
+      rod([s,6.1,-.7],[s*.38,10,9],.115,iron);
+    }
+    rod([0,10,9],[0,6.44,9],.06,iron);
+    cargo(0,9,4.77,1.72);
+  });
+  section('Canal frontage');
+  // Rear windows on the terraces that face back onto the water.
+  for(const [x,z,height,angle,n] of [[-19.8,32.1,3.87,0,4],[-36,-1.3,1.85,0,2],
+    [8.9,38,3.91,-pi/2,4]]){
+    for(let i=0;i<n;i++){
+      place('Rear gallery',x-(angle?0:i*6.46),height,z-(angle?i*6.46:0),angle,()=>{
+        for(const y of [2.4,5.25,8.05])for(const u of [-1.52,1.52])
+          windowPane(u,y,.02,1.59,1.82,false);
+        box(0,.17,.1,6.42,.34,.47,ivory);
+      });
+    }
+  }
+  section('Line markers');
+  boards('Barge direction',-24, .5,-26.44,-pi/2,'SPRONG',true);
+  boards('Pier direction',29,1.2,-30.58,-pi/2,'STEIGER',true);
+  boards('Pipe direction',-47.4,4,27.2,pi,'BUIS',true);
+  for(const i of [2,3,9,10,12,15,17,18,20,21,23,26,27,28,30,32,35,36,39,42,44,45,47,50,52,53,54]){
+    const a=road(i-.5).yaw,b=road(i+.5).yaw;
+    const sign=Math.sign(Math.sin(b-a));
+    trackside('Bend chevrons',i,-sign*(widthAt(i)-.59),()=>{
+      box(0,.93,0,1.5,.67,.085,ivory,'chevrons',0,sign<0?pi:0);
+      for(const x of [-.52,.52])box(x,.35,0,.075,.7,.08,iron);
+    },pi);
+  }
+}

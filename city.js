@@ -1,3 +1,4 @@
+import {buildCanal} from './canal.js';
 import * as T from './three.module.min.js';
 import {randomStream,stockName} from './city-art.js';
 
@@ -37,13 +38,14 @@ export function makeCity(key,source){
   for(let i=0;i<4;i++)leaves.attributes.uv.setY(i,(1-leaves.attributes.uv.getY(i))*.80);
   const sphere=new T.IcosahedronGeometry(1,0),wheel=new T.TorusGeometry(1,.071,4,16);
   const cone=new T.CylinderGeometry(.03,1,1,8),cap=new T.CylinderGeometry(.62,1,1,8);
-  let group,frame;
+  let group,frame,elevation=0;
+  function at(height,draw){elevation=height;draw();elevation=0}
   const vertex=vector(),up=vector(0,1,0),color=new T.Color(),local=new T.Matrix4();
   function section(name){group=tree.push([name,0])-1}
   function object(name,x,z,angle,draw,solid=true){
     const first=xyz.length/3,offset=materials.length;
     const id=tree.push([name,group])-1;
-    frame=new T.Matrix4().makeRotationY(angle).setPosition(x,0,z);
+    frame=new T.Matrix4().makeRotationY(angle).setPosition(x,elevation,z);
     draw();
     parts.push([name,first,xyz.length/3-first,solid,offset,materials.length-offset,false,tree[group][0],id]);
   }
@@ -354,6 +356,14 @@ export function makeCity(key,source){
     });
   }
 
+  if(canal&&(!source||source==='City_1-layout-4')){
+    model.source='City_1-layout-4';
+    buildCanal(model,{section,object,at,shape,box,pole,rod,board,ball,house,treeAt,lamp,boat,
+      bicycle,crate,wheel,shopper,windowPane,cap});
+    model.stock=palette.map(stockName);
+    for(const geo of [cube,cylinder,sphere,wheel,cone,cap,leaves])geo.dispose();
+    return model;
+  }
   section('Streets and foundations');
   const street=night?'wet':canal?'gravel':'tarmac';
   const w=canal?14.5:16;

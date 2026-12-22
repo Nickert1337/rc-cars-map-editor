@@ -4,7 +4,7 @@ import {createHierarchy} from './hierarchy.js';
 import {createHandles} from './handles.js';
 import {clearStart} from './spawn.js';
 import {examples,makeCity,exportCity} from './city.js';
-import {cityCollision,driver,shoppers,suspension} from './city-drive.js';
+import {cityCollision,driver,shoppers,suspension,chaseCar,lapClock} from './city-drive.js';
 import {citySurfaces} from './city-art.js';
 const $=id=>document.getElementById(id);
 const vec=(...a)=>new T.Vector3(...a);
@@ -271,18 +271,20 @@ function remake(){
   surfaceLoad?.abort();surfaces?.dispose();surfaces=null;
   $('demo').hidden=!model.demo;$('playtest').hidden=!!model.demo;
   $('demoTitle').textContent=model.demo||'';
+  $('practicePoint').hidden=!model.starts;
+  $('practicePoint').replaceChildren(...(model.starts||[]).map(([name],i)=>new Option(name,String(i))));
   $('practice').hidden=!model.practice;
   $('practice').textContent=model.practice?.label||'';
   $('textureLabel').textContent=model.demo?'City textures':'Game textures';
   $('lightLabel').textContent=model.demo?'Shadows':'Baked lighting';
   sky.material.uniforms.night.value=!!model.night;
   scene.fog.color.setHex(model.night?0x373566:0xbed9e6);
-  scene.fog.density=model.demo ? .012 : .004;
+  scene.fog.density=model.shortcuts ? .005 : model.demo ? .012 : .004;
   ambient.color.setHex(model.night?0x7797e8:0xfff9ea);
   ambient.intensity=model.night?1.05:1.66;
   sun.color.setHex(model.night?0x94bbff:0xffefcf);
   sun.intensity=model.night?1.45:2.1;
-  const span=model.demo?46:102;
+  const span=model.demo&&!model.shortcuts?46:102;
   Object.assign(sun.shadow.camera,{left:-span,right:span,top:span,bottom:-span});
   sun.shadow.camera.updateProjectionMatrix();
   if(display){scene.remove(display,wire,shapes,shapeLines);geometry.dispose();shapes.geometry.dispose()}
@@ -337,6 +339,10 @@ function remake(){
   hierarchy.load(model,geometry.attributes.position,original,project.labels);
   selected='Player';$('category').value='';makePins();
   buildRoute();spawn();updateStatus();
+  if(model.shortcuts){
+    camera.position.set(13,17,14);
+    camera.lookAt(-14,4.3,0);
+  }
   $('stats').textContent=model.parts.length.toLocaleString('en-US')+' meshes · '+(model.triangles.length/3).toLocaleString('en-US')+' triangles';
   $('shapeCount').textContent=model.parts.filter(p=>p[6]).length;
   loadSurfaces();
@@ -378,6 +384,11 @@ function spawn(){
   hot=true;
   const start=point(marker('Player')),dest=point(marker(model.route[1]));
   if(model.demo){
+    if(model.shortcuts){
+      camera.position.copy(start).add(vec(-.8,8.5,2.1));
+      camera.lookAt(start.clone().add(vec(-1,-1.7,-16)));
+      return;
+    }
     const canal=current==='City_1';
     camera.position.copy(start).add(canal?vec(-1.6,3.98,1.7):vec(0,1.38,1.7));
     camera.lookAt(vec(canal ? -.42 : model.night ? .93 : 0,2.1,canal?2:0));
@@ -406,10 +417,22 @@ function drawMap(){
   ctx.strokeStyle='#73d4c2';ctx.lineWidth=4;ctx.lineJoin='round';ctx.beginPath();
   for(const n of model.route){const [x,,z]=marker(n);ctx.lineTo(...map(x,z))}
   ctx.closePath();ctx.stroke();
+  if(model.shortcuts){
+    ctx.save();ctx.strokeStyle='#ff835b';ctx.setLineDash([6,3]);
+    for(const line of model.shortcuts){
+      ctx.beginPath();for(const [x,z] of line)ctx.lineTo(...map(x,z));ctx.stroke();
+    }
+    ctx.restore();
+  }
   for(const n of model.route.filter(n=>/^cp_\d+$/.test(n))){
     const [x,,z]=marker(n);ctx.fillStyle='#ffcb5c';ctx.beginPath();ctx.arc(...map(x,z),6,0,Math.PI*2);ctx.fill()
   }
-  const pos=camera.position;
+  if(clock){
+    const [x,,z]=gatePositions[nextGate];
+    ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.beginPath();
+    ctx.arc(...map(x,z),11,0,Math.PI*2);ctx.stroke();
+  }
+  const pos=car?.position||camera.position;
   ctx.save();const [cx,cy]=map(pos.x,pos.z);ctx.translate(clamp(cx,11,359),clamp(cy,10,310));
   ctx.rotate(-camera.rotation.y);ctx.fillStyle='#fff';ctx.strokeStyle='#182a32';ctx.lineWidth=3;
   ctx.beginPath();ctx.moveTo(0,-16);ctx.lineTo(10,11);ctx.lineTo(0,6);ctx.lineTo(-10,11);ctx.closePath();ctx.fill();ctx.stroke();ctx.restore();
@@ -699,8 +722,14 @@ canvas.onwheel=e=>{
 window.addEventListener('keydown',e=>{
   if($('guide').open||$('finder').open||$('renameDialog').open)return;
   if(car){
+    if(e.target===$('practicePoint')&&e.code!=='Escape'&&e.code!=='KeyR')return;
     if(e.code==='Escape')stopRide();
-    else if(e.code==='KeyR')startDrive(practice);
+    else if(e.code==='KeyR'&&!e.repeat)startDrive(practice);
+    else if(e.code==='Backspace'&&clock&&!e.repeat){
+      const [x,y,z,angle]=gatePositions[lastGate];
+      try{car=driver(model,xyz,[x,y+.4,z,angle],crowd);keys.clear()}
+      catch(error){notice(error.message)}
+    }
     else keys.add(e.code);
     e.preventDefault();return;
   }
@@ -892,7 +921,23 @@ $('radius').oninput=$('power').oninput=sliders;
 $('solid').onchange=()=>hot=true;
 for(const btn of document.querySelectorAll('[data-tool]'))btn.onclick=()=>selectTool(btn.dataset.tool);
 let last=0,mapTime=0,painted=false,course,riding=false,distance=0;
-let car=null,probe=null,floorY=0,crowd=null,practice=false;
+let car=null,probe=null,floorY=0,crowd=null,practice=false,clock=null;
+let gatePositions=[],nextGate=0,lastGate=0;
+const gateFrame=new T.Line(new T.BufferGeometry().setFromPoints([
+  vec(-1.9,0,0),vec(-1.9,1.54,0),vec(1.9,1.54,0),vec(1.9,0,0)
+]),new T.LineBasicMaterial({color:0xffcb43}));
+gateFrame.visible=false;
+scene.add(gateFrame);
+function aimGate(index){
+  lastGate=Math.max(0,index-1);
+  nextGate=index%gatePositions.length;
+  const [x,y,z,angle]=gatePositions[nextGate];
+  gateFrame.position.set(x,y,z);
+  gateFrame.rotation.y=T.MathUtils.degToRad(angle);
+  gateFrame.visible=true;
+}
+const buggy=chaseCar();
+scene.add(buggy);buggy.visible=false;
 function poseShoppers(){
   for(const geo of [geometry,surfaces?.mesh.geometry]){
     if(!geo)continue;
@@ -903,6 +948,8 @@ function poseShoppers(){
 }
 function stopRide(){
   if(!riding&&!car)return;
+  buggy.visible=gateFrame.visible=false;clock=null;$('lapTime').hidden=true;
+  document.body.classList.remove('driving');
   if(crowd){crowd=null;poseShoppers()}
   riding=false;car=null;probe=null;keys.clear();hot=true;
   $('drive').textContent='Drive in editor';
@@ -917,8 +964,21 @@ function startDrive(stunt){
   stopRide();finish();keys.clear();hierarchy.clear();selectTool('scene');
   const actors=model.shoppers.length?shoppers(model,xyz):null;
   practice=stunt;
-  try{car=driver(model,xyz,practice?model.practice.start:marker('Player'),actors);crowd=actors}
+  const selectedStart=model.starts?.[Number($('practicePoint').value)];
+  const start=practice?(selectedStart?.[1]||model.practice.start):marker('Player');
+  try{car=driver(model,xyz,start,actors);crowd=actors}
   catch(error){notice(error.message);return}
+  if(model.shortcuts){
+    document.body.classList.add('driving');
+    $('recoverKey').hidden=practice;
+    if(!practice){
+      gatePositions=model.route.filter(n=>model.types[n]==='Gate').map(marker);
+      clock=lapClock(gatePositions);
+      aimGate(0);
+    }
+    $('lapTime').hidden=false;
+    $('lapTime').textContent=practice?'Practice · '+$('practicePoint').selectedOptions[0].text:'Cross the start line';
+  }
   canvas.focus();route.visible=false;
   $('drive').textContent='Stop driving';
   $('driveHint').textContent='WASD · R reset · Esc exit';
@@ -969,7 +1029,13 @@ function frame(time){
     const hit=car.advance(dt,axis('KeyW','KeyS')||axis('ArrowUp','ArrowDown'),
       axis('KeyD','KeyA')||axis('ArrowRight','ArrowLeft'));
     if(crowd)poseShoppers();
-    car.view(camera);
+    car.view(camera,model.shortcuts?buggy:null);
+    if(clock){
+      const lap=clock(car.position,dt);
+      if(nextGate!==lap.index%gatePositions.length)aimGate(lap.index);
+      if(lap.index)$('lapTime').textContent=lap.elapsed.toFixed(2)+' s · '+lap.index+'/'+gatePositions.length+' gates'+
+        (lap.previous===null?'':' · Last '+lap.previous.toFixed(2)+' s');
+    }
     const info=hit?'Blocked · '+hit:'WASD · R reset · Esc exit';
     if($('driveHint').textContent!==info)$('driveHint').textContent=info;
   }else if(keys.size){
@@ -983,6 +1049,7 @@ function frame(time){
   if(tool==='objects')positionPins();
   handles.draw();
   if(time-mapTime>70){drawMap();mapTime=time}
+  if(model.shortcuts)scene.fog.density=camera.position.y>50 ? .001 : .005;
   sky.position.copy(camera.position);
   renderer.render(scene,camera);
   if(!painted){

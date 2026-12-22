@@ -182,7 +182,7 @@ def exercise_city(page, ready, capture):
     conflicts = page.evaluate("""async()=>{
       const {makeCity,examples}=await import('./city.js');
       const T=await import('./three.module.min.js');
-      const {cityCollision,driver,suspension,shoppers}=await import('./city-drive.js');
+      const {cityCollision,driver,suspension,shoppers,lapClock}=await import('./city-drive.js');
       const results=[];
       for(const key of Object.keys(examples)){
         const m=makeCity(key);
@@ -199,15 +199,54 @@ def exercise_city(page, ready, capture):
             y=p.y-.08;
           }else y=n.floor;
         }
-        if(key==='City_1'&&flight<28)results.push('No flight over barge');
+        if(key==='City_1'){
+          if(flight||curve.getLength()<500)results.push('Main route must be long and jump-free');
+          if(!(Math.abs(probe(-14,.22,0).floor-.22)<.1&&Math.abs(probe(-14,8.2,0).floor-8.2)<.1))
+            results.push('Warehouse crossing');
+          if(makeCity(key,'City_1-layout-3').route.length!==35)results.push('Old project layout');
+          for(let k=0;k<m.xyz.length;k++){
+            if(m.xyz[k]<m.bounds[0][k%3]||m.xyz[k]>m.bounds[1][k%3]){
+              results.push(['Out of bounds',k,m.xyz[k]]);break;
+            }
+          }
+          const gates=m.route.filter(n=>m.types[n]==='Gate').map(n=>m.markers[n]);
+          for(const [x,y,z,angle] of gates)driver(m,m.xyz,[x,y+.4,z,angle]);
+          function simulate(short){
+            const via=m.route.map(n=>new T.Vector3().fromArray(m.markers[n]));
+            if(short){
+              // Flatten the run-up, inject two pier alignment points and drive the bore.
+              via.splice(44,4,new T.Vector3(-50,4,30),new T.Vector3(-50,2.4,46));
+              via.splice(26,5,new T.Vector3(32,1.4,-32.1),new T.Vector3(46,2,-28.91));
+              via.splice(16,8,new T.Vector3(-17,.5,-29),new T.Vector3(-6,1,-29),new T.Vector3(6,.5,-29));
+            }
+            const line=new T.CatmullRomCurve3(via,true).getSpacedPoints(4000);
+            const car=driver(m,m.xyz,m.markers.Player,shoppers(m,m.xyz)),tick=lapClock(gates),camera=new T.PerspectiveCamera();
+            let pos=0;
+            for(let i=0;i<12000;i++){
+              const dist=k=>car.position.distanceToSquared(line[k%4000]);
+              while(pos<4000&&dist(pos+1)<dist(pos))pos++;
+              const goal=line[(pos+13)%4000];
+              car.view(camera);
+              const delta=Math.atan2(goal.x-car.position.x,goal.z-car.position.z)-camera.rotation.y+Math.PI;
+              const hit=car.advance(1/60,1,-T.MathUtils.clamp(Math.atan2(Math.sin(delta),Math.cos(delta))*6,-1,1));
+              const lap=tick(car.position,1/60);
+              if(lap.previous)return lap.previous;
+              if((hit&&!hit.startsWith('Shopper'))||pos>=4000)return [short,pos,hit,car.position,lap];
+            }
+            return 'timeout';
+          }
+          const normal=simulate(false),fast=simulate(true);
+          if(!(fast>0&&fast<normal))results.push([normal,fast]);
+        }
         if(m.shoppers.length){
           const crowd=shoppers(m,m.xyz),a=crowd.actors[0];
           const test=cityCollision(m,m.xyz,crowd);
           const center=a.home.getCenter(new T.Vector3());
-          if(test(center.x,0,center.z).hit!==a.name)results.push('Shopper missing');
+          const ground=a.home.min.y;
+          if(test(center.x,ground,center.z).hit!==a.name)results.push('Shopper missing');
           crowd.walk(2.9);
           const moved=a.bounds.getCenter(new T.Vector3());
-          if(test(moved.x,0,moved.z).hit!==a.name||test(center.x,0,center.z).hit===a.name)
+          if(test(moved.x,ground,moved.z).hit!==a.name||test(center.x,ground,center.z).hit===a.name)
             results.push('Shopper did not cross');
         }
         if(conflicts.size)results.push([key,...conflicts]);
@@ -215,11 +254,13 @@ def exercise_city(page, ready, capture):
           results.push('Rail crossing heights');
         const stunt=driver(m,m.xyz,m.practice.start);
         if(key==='City_1'){
-          for(let tick=0;tick<200&&stunt.position.x>-6;tick++){
+          let peak=0;
+          for(let tick=0;tick<350&&stunt.position.x<6;tick++){
             const hit=stunt.advance(1/60,1,0);
+            peak=Math.max(peak,stunt.position.y);
             if(hit){results.push('Could not land '+hit);break}
           }
-          if(stunt.position.x>-6||stunt.position.y>.1)results.push('Jump short');
+          if(peak<2||stunt.position.x<6||stunt.position.y>.62)results.push('Jump short');
         }
         const start=m.markers.Player;
         function drive(xyz){
@@ -264,11 +305,27 @@ def exercise_city(page, ready, capture):
         page.click("#drive")
         assert page.inner_text("#drive") == "Stop driving"
         page.keyboard.down("w")
+        if i == 1:
+            page.wait_for_function("() => document.querySelector('#lapTime').textContent.includes('1/11 gates')")
         page.wait_for_timeout(650)
         page.keyboard.up("w")
+        if i == 1:
+            page.keyboard.press("Backspace")
+            assert page.is_visible("#lapTime")
         page.keyboard.press("r")
         page.keyboard.press("Escape")
         assert page.inner_text("#drive") == "Drive in editor"
+        if i == 1:
+            assert page.locator("#practicePoint option").count() == 6
+            for index, name in [(1, "pier"), (2, "warehouse"), (3, "market"), (4, "pipe"), (5, "cellars")]:
+                page.select_option("#practicePoint", str(index))
+                page.click("#practice")
+                assert "Practice" in page.inner_text("#lapTime")
+                capture("canal-" + name)
+                page.keyboard.press("Escape")
+            page.select_option("#practicePoint", "0")
+        else:
+            assert page.is_hidden("#practicePoint")
         page.click("#practice")
         assert page.inner_text("#drive") == "Stop driving"
         capture("stunt-" + str(i))

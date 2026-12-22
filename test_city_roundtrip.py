@@ -42,7 +42,7 @@ class CityRoundTrip(unittest.TestCase):
             path = Path(folder)/"urban_2.sb"
             path.write_bytes(original)
             session = Session({"Urban_2": path}, path.with_suffix(".json"))
-            initial = dict(track="City_1.sb", source="City_1-layout-3", version=2)
+            initial = dict(track="City_1.sb", source="City_1-layout-4", version=2)
             with server(initial, session=session) as httpd, patch("fly.GAME", path.parent):
                 thread = threading.Thread(target=httpd.serve_forever, daemon=True)
                 thread.start()

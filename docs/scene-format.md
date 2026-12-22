@@ -47,6 +47,10 @@ The three City examples are generated in the browser. Each object owns a contigu
 
 Layout 3 adds a jump, two market counters, a bike shop and shoppers. The lap camera follows a closed Catmull-Rom curve. The browser samples 1,600 points per route and checks the driving surface, bridge heights and obstacle clearance. The driving preview indexes solid triangles in two-unit cells, casts downward for the floor and tests the chassis against nearby faces. Short steps prevent tunneling through fences. Ramp velocity carries the car over open water. Walking shoppers use separate pose buffers and moving bounds. Editing and export read the original pose plus project edits.
 
+[Canal Loop layout 4](../canal.js) uses a closed 3D spline through 56 controls. Each control stores X, Z, road elevation and half-width. The generator samples cross sections along the spline and joins them into editable road, coping and wall meshes. The lower wharf and warehouse floor are separate surfaces at the same horizontal location. Three physical shortcuts bypass waypoints while preserving gate order. The minimap hints and practice starts are fixed to the generated layout. A terrain edit does not move them.
+
+The editor times simulated seconds and checks gates in sequence with a 1.9-unit horizontal radius and a 1.3-unit height tolerance. The headless browser drives the main route and a line using all three shortcuts with the same vehicle integrator, steering toward a point ahead of the car. It checks that both laps finish and that the shortcut lap is faster. These times describe the preview physics only.
+
 ## City export
 
 [city_export.py](../city_export.py) validates buffers, per-object vertex and face ranges, material references and ordered markers. It builds an Urban 2 scene using the installed slot header and local texture references. It splits meshes into batches of at most 384 triangles, stores normals, base UVs and lighting UVs, and separates alpha foliage. Each mesh keeps its collision flags. The exporter creates conservative per-cell face masks and a visibility table, then reads the scene and collision grid back before installation.

@@ -37,15 +37,36 @@ Open **Amsterdam · Examples** in the circuit list. The [City generator](city.js
 
 | Course | Challenge | Practice from the right panel |
 | --- | --- | --- |
-| [City 1 · Canal Loop](docs/screenshots/city-1.png) | Weave between roadworks, jump a freight barge and return via a narrow pontoon. | [Try the jump](docs/screenshots/stunt-1.png) starts you facing the ramp. Hold W and keep straight. |
+| [City 1 · Canal Loop](docs/screenshots/city-1.png) | Descend to the wharf, return through a warehouse above the same road, then cross a flower market and a dig site. | Pick one of six starts, then choose **Drive section**. |
 | [City 2 · Market Square](docs/screenshots/city-2.png) | Dodge shoppers, dive under two market counters and climb the loading dock. | [Go under a stall](docs/screenshots/stunt-2.png) lines you up with the apple stand. Watch the legs of the counter. |
 | [City 3 · Last Tram](docs/screenshots/city-3.png) | Race under the flyover, weave through a bike shop and cross above the tram tracks. | [Enter bike shop](docs/screenshots/stunt-3.png) starts outside the entrance. Steer between the displays. |
 
-![Canal Loop with houseboats and gabled houses in the editor](docs/screenshots/city-1.png)
+### Canal Loop driving prototype
+
+![The warehouse crossing above the low wharf in Canal Loop](docs/screenshots/city-1.png)
+
+Choose **Drive in editor** to start behind the line. The prototype follows a 615-unit route through 11 gates with about eight units of elevation change. The clock starts at the first gate. The white ring on the minimap marks the next gate. Return through the start after gate 11 to record a lap. Press **Backspace** to recover at the last gate with the clock running, **R** to restart or **Esc** to fly again.
+
+The continuous main route needs no jump. Orange dashes on the minimap show three optional cuts. They rejoin the course before the next gate.
+
+| Practice section | Line to try |
+| --- | --- |
+| [Wharf cellars](docs/screenshots/canal-cellars.png) | Follow the low quay past the spilled cargo and through the brick arch. |
+| [Barge jump](docs/screenshots/stunt-1.png) | Carry speed over the pallet ramp to land on the barge. The longer route follows the pontoons. |
+| [Timber pier](docs/screenshots/canal-pier.png) | Line up between the piles to bypass the climb around the eastern hill. |
+| [Warehouse](docs/screenshots/canal-warehouse.png) | Cross the upper floor between the coffee crates and the raised pallet. |
+| [Flower market](docs/screenshots/canal-market.png) | Slip under a counter or steer around the shoppers on the descent. |
+| [Drain pipe](docs/screenshots/canal-pipe.png) | Aim for the pipe or take the wide bank past the excavator. |
+
+The practice menu, chase buggy, lap clock and shortcut hints are editor aids. The generated track has editable road sections, physical branches and normal RC Cars gates. Opening an older project retains its previous route. Select City 1 afresh for the new layout.
+
+### Market Square and Last Tram
 
 ![Market Square with striped market stalls, fruit crates and a slalom](docs/screenshots/city-2.png)
 
 ![Last Tram with a raised crossing and clock tower](docs/screenshots/city-3.png)
+
+### Driving controls
 
 **Drive in editor** starts at Player. Use **WASD** or the arrow keys to accelerate, brake, reverse and turn. **R** resets to your current start or practice point. **Esc** returns to free flight. The driving preview uses a simplified car, gravity, collision checks against the edited geometry and shoppers walking across the route. RC Cars has its own physics.
 

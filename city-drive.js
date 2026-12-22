@@ -139,9 +139,73 @@ export function driver(model,xyz,player,crowd=null){
       position.set(x,next.floor,z);
     }
   }
-  function view(camera){
-    camera.position.copy(position);camera.position.y+=.59;
-    camera.rotation.set(-.073,angle+Math.PI,0,'YXZ');
+  function view(camera,buggy){
+    if(!buggy){
+      camera.position.copy(position);camera.position.y+=.59;
+      camera.rotation.set(-.073,angle+Math.PI,0,'YXZ');
+      return;
+    }
+    const dx=Math.sin(angle),dz=Math.cos(angle);
+    const floor=distance=>probe(position.x+dx*distance,position.y,position.z+dz*distance).floor;
+    const pitch=Math.atan(((floor(.28)??position.y)-(floor(-.28)??position.y))/.56);
+    buggy.position.copy(position);
+    buggy.rotation.set(-pitch,angle,0,'YXZ');
+    // Bring the camera forward under counters and when backing up against a wall.
+    let arm=0;
+    for(let i=1;i<=12;i++){
+      const d=i*.16,h=.06+d*(.29-.6*pitch);
+      if(probe(position.x-dx*d,position.y+h,position.z-dz*d,true).hit)break;
+      arm=d;
+    }
+    buggy.visible=arm>.8;
+    if(!buggy.visible)return view(camera,null);
+    camera.position.copy(position).add(vec(-dx*arm,.46+arm*(.29-.6*pitch),-dz*arm));
+    camera.rotation.set(-.185+pitch*.6,angle+Math.PI,0,'YXZ');
   }
   return {advance,view,position};
+}
+
+// The chase car is a view aid. It is independent of the scene and export.
+export function chaseCar(){
+  const car=new T.Group(),red=0xe73c26,black=0x202129,white=0xf5ebd6;
+  function add(geo,color,x,y,z){
+    const part=new T.Mesh(geo,new T.MeshLambertMaterial({color}));
+    part.position.set(x,y,z);car.add(part);return part;
+  }
+  function block(x,y,z,w,h,d,color){return add(new T.BoxGeometry(w,h,d),color,x,y,z)}
+  block(0,.122,0,.32,.087,.58,black);
+  block(0,.193,0,.34,.1,.54,red);
+  block(0,.212,.04,.055,.069,.48,white);
+  block(0,.249,-.023,.232,.102,.229,0x243b4c);
+  block(0,.303,-.023,.244,.029,.21,red);
+  block(0,.32,-.023,.056,.008,.21,white);
+  block(0,.297,-.298,.469,.036,.13,black).rotation.x=.12;
+  for(const s of [-1,1]){
+    block(s*.14,.249,-.265,.028,.09,.03,black);
+    block(s*.12,.174,-.275,.077,.022,.015,0xff9632);
+    for(const z of [-.198,.198]){
+      add(new T.CylinderGeometry(.116,.116,.122,14),black,s*.231,.116,z).rotation.z=Math.PI/2;
+      add(new T.CylinderGeometry(.061,.061,.126,10),0xd6c6ab,s*.231,.116,z).rotation.z=Math.PI/2;
+      block(s*.175,.161,z-.07,.023,.132,.026,0xff8a15).rotation.z=s*.37;
+    }
+  }
+  block(-.12,.393,-.16,.009,.4,.009,black);
+  add(new T.SphereGeometry(.023,8,6),0xffbd19,-.12,.595,-.16);
+  const shadow=add(new T.CircleGeometry(.33,18),black,0,.019,0);
+  shadow.rotation.x=-Math.PI/2;
+  shadow.material.transparent=true;shadow.material.opacity=.45;
+  return car;
+}
+
+export function lapClock(gates){
+  let index=0,elapsed=0,previous=null;
+  return function tick(position,dt){
+    if(index)elapsed+=dt;
+    const [x,y,z]=gates[index%gates.length];
+    if(Math.hypot(position.x-x,position.z-z)<1.9&&Math.abs(position.y-y)<1.3){
+      if(index===gates.length){previous=elapsed;elapsed=0;index=1}
+      else index++;
+    }
+    return {index,elapsed,previous};
+  };
 }
