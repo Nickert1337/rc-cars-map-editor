@@ -12,6 +12,8 @@ The editor refuses to replace an existing `debug.gm` or applied variant. A backg
 
 City uses the Urban 2 slot. For a passive race check, save the project, back up the original, choose **Export to Urban 2**, then **Test via Steam**. Click Play in Steam. After quitting the race and game, choose **Restore Urban 2**. The HUD check confirms a race started. Inspect the jump, counters, shop and collision behavior manually. The moving shoppers are an editor preview feature.
 
+The City race buttons share the same launch path. **Drive in RC Cars** uses Player, **Section in RC Cars** uses a practice point and **Start here in RC Cars** uses the grounded preview car's position and yaw. The editor sends a temporary start with the City scene. The native engine starts a new race. The browser suite intercepts the requests and checks their payloads without launching RC Cars.
+
 City **Test quick** uses `Map Urban_2` and restores the original on exit. The headless integration test exercises export and recovery in a temporary directory. It never starts the game.
 
 ## One-time Steam setup

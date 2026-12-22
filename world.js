@@ -16,13 +16,50 @@ const view=$('viewport'), mini=$('mini'), ctx=mini.getContext('2d');
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(65,1,.045,1000);
 camera.rotation.order='YXZ';
 const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(1.7,devicePixelRatio));
+const gl=renderer.getContext(),debugGpu=gl.getExtension('WEBGL_debug_renderer_info');
+const adapter=debugGpu?gl.getParameter(debugGpu.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);
+const software=/SwiftShader|Basic Render Driver|WARP|llvmpipe|Software Rasterizer/i.test(adapter);
+const gpuName=adapter.match(/(?:RTX|GTX) [A-Za-z0-9 ]+|Radeon[^,(]+|Intel[^,(]+/)?.[0]?.trim();
+$('gpu').textContent=software?'Software rendering':gpuName||'Renderer';
+$('gpu').classList.toggle('software',software);
+$('gpu').title=adapter+' · F3 for frame times';
+function toggleMetrics(){
+  $('metrics').hidden=!$('metrics').hidden;
+  $('gpu').setAttribute('aria-pressed',String(!$('metrics').hidden));
+  hot=true;
+}
+$('gpu').onclick=toggleMetrics;
+let frameTimes=[],lastPaint=0,lastStats=0;
+function measureFrame(time){
+  if($('metrics').hidden){lastPaint=0;return}
+  if(lastPaint&&time-lastPaint<500)frameTimes.push(time-lastPaint);
+  else frameTimes=[];
+  if(!lastPaint||time-lastStats>500){
+    const times=frameTimes.sort((a,b)=>a-b);
+    const rate=times.length?Math.round(1000*times.length/times.reduce((a,b)=>a+b,0))+' FPS · p95 '+
+      times[Math.floor(times.length*.95)].toFixed(1)+' ms':'Move to measure frame times';
+    const stats=renderer.info.render;
+    $('metrics').textContent=adapter.split(' Direct3D')[0].replace(/^ANGLE\([^,]+, /,'')+'\n'+rate+'\n'+
+      canvas.width+' × '+canvas.height+' · '+stats.triangles.toLocaleString('en-US')+' triangles · '+stats.calls+' draws';
+    frameTimes=[];lastStats=time;
+  }
+  lastPaint=time;
+}
 renderer.outputColorSpace=T.SRGBColorSpace;
 const canvas=renderer.domElement;
 canvas.tabIndex=0;
 view.append(canvas);
 let hot=false,hover=false;
-function resize(){hot=true;camera.aspect=view.clientWidth/view.clientHeight;camera.updateProjectionMatrix();renderer.setSize(view.clientWidth,view.clientHeight)}
+function resize(){
+  const w=view.clientWidth,h=view.clientHeight;
+  if(!w||!h)return;
+  const mode=$('quality').value,limit=mode==='fast'?(software?300000:1600000):
+    mode==='auto'&&software?600000:Infinity;
+  hot=true;camera.aspect=w/h;camera.updateProjectionMatrix();
+  renderer.setDrawingBufferSize(w,h,Math.min(1.7,devicePixelRatio,Math.sqrt(limit/(w*h))));
+  canvas.style.width=w+'px';canvas.style.height=h+'px';
+}
+$('quality').onchange=resize;
 new ResizeObserver(resize).observe(view);
 resize();
 scene.background=new T.Color(0xaccfe2);
@@ -285,7 +322,7 @@ function remake(){
   $('practicePoint').hidden=!model.starts;
   $('practicePoint').replaceChildren(...(model.starts||[]).map(([name],i)=>new Option(name,String(i))));
   $('practice').hidden=!model.practice;
-  $('practice').textContent=model.practice?.label||'';
+  driveControls();
   $('textureLabel').textContent=model.demo?'City textures':'Game textures';
   $('lightLabel').textContent=model.demo?'Shadows':'Baked lighting';
   sky.material.uniforms.night.value=!!model.night;
@@ -754,6 +791,7 @@ canvas.onwheel=e=>{
   hot=true;
 };
 window.addEventListener('keydown',e=>{
+  if(e.code==='F3'){e.preventDefault();if(!e.repeat)toggleMetrics();return}
   if($('guide').open||$('finder').open||$('renameDialog').open)return;
   if(car){
     if(e.target===$('practicePoint')&&e.code!=='Escape'&&e.code!=='KeyR')return;
@@ -865,10 +903,13 @@ function updateGame(){
   $('cityWatch').hidden=$('cityRestore').hidden=!active;
   $('cityWatch').disabled=$('cityRestore').disabled=busy||sending||state.watching;
   $('cityQuick').disabled=$('installCity').disabled=busy||sending||state.watching||active;
-  $('drive').disabled=$('practice').disabled=$('ride').disabled=busy||sending||state.watching;
+  $('ride').disabled=busy||sending||state.watching;
+  $('driveMode').disabled=!!car||$('ride').disabled;
+  $('handoff').disabled=$('ride').disabled||active;
+  $('drive').disabled=$('practice').disabled=$('ride').disabled||active&&$('driveMode').value==='game';
   previewStart();
   if(model?.demo){
-    if(sending)$('cityStatus').textContent='Working…';
+    if(sending)$('cityStatus').textContent='Preparing race…';
     else if(state.test||active)$('cityStatus').textContent=state.test||'Installed · '+model.demo;
   }
   $('apply').disabled=blocked||!model||!!state.active||!edited||dirty;
@@ -892,13 +933,12 @@ async function syncState(){
   updateStatus();
   if(state.watching)poll=setTimeout(()=>syncState().catch(report),900);
 }
-async function command(name){
+async function command(name,requestedStart){
   if(sending||busy||state.watching)return;
   const city=!!model?.demo;
   if(city&&!['install-city','quick-city','restore','watch'].includes(name))return;
-  stopRide();finish();keys.clear();
   const quick=name==='quick'||name==='quick-city';
-  const spawn=quick?quickSpawn()?.start:undefined;
+  const spawn=quick?(requestedStart??quickSpawn()?.start):undefined;
   if(quick&&!spawn){notice('Aim the center of the view at open ground with room for the car and a clear path ahead.');return}
   if(name==='quick-city'){
     try{driver(model,xyz,spawn)}catch(error){notice(error.message,5000);return}
@@ -906,6 +946,7 @@ async function command(name){
   if(name==='install-city'&&!confirm('Export '+model.demo+' to Urban 2? This experimental export changes the installed slot until you choose Restore Urban 2. Quit RC Cars and back up the original first.'))return;
   if(name==='apply'&&!confirm('Apply this project to '+model.track+'? Quit RC Cars first. This modifies the installed track until you restore it.'))return;
   if(name==='restore'&&!confirm('Restore the original '+state.active+'? Quit RC Cars first.'))return;
+  stopRide();finish();keys.clear();
   const activeKey=[...$('track').options].find(o=>o.value.toLowerCase()+'.sb'===state.active?.toLowerCase())?.value;
   const reload=!city&&name==='restore'&&model?.source!==state.before;
   sending=true;updateStatus();
@@ -918,7 +959,10 @@ async function command(name){
     if(!res.ok)throw Error(response.error);
     state=response;
     if(name==='restore'&&reload&&activeKey)await load(activeKey);
-    if(name==='watch'||quick)await syncState();
+    if(name==='watch'||quick){
+      await syncState();
+      if(quick&&state.quick)notice('Open RC Cars from the taskbar. Quit to restore the track.',6000);
+    }
     else if(name==='install-city')notice(model.demo+' installed. Play Urban 2, then quit to restore.',6000);
     else notice(name==='apply'?'Track applied. Quit the game before restoring.':'Original track restored.');
   }catch(err){
@@ -988,20 +1032,38 @@ function stopRide(){
   document.body.classList.remove('driving');
   if(crowd){crowd=null;poseShoppers()}
   riding=false;car=null;probe=null;keys.clear();hot=true;
-  $('drive').textContent='Drive in editor';
-  $('driveHint').textContent='Drive with WASD · Esc to exit';
+  driveControls();
   $('ride').textContent='Preview lap';$('rideProgress').hidden=true;
   route.visible=$('route').checked;
 }
+function driveControls(){
+  const native=$('driveMode').value==='game';
+  $('drive').textContent=native?'Drive in RC Cars':'Drive in editor';
+  $('practice').textContent=native?'Section in RC Cars':model.practice?.label||'Drive section';
+  $('driveHint').textContent=native?'Opens minimized · Quit to restore Urban 2':'Drive with WASD · Esc to exit';
+  $('handoff').hidden=true;
+  $('driveMode').disabled=busy||sending||state.watching;
+}
+$('driveMode').onchange=()=>{driveControls();updateGame()};
 $('drive').onclick=()=>car?stopRide():startDrive(false);
 $('practice').onclick=()=>startDrive(true);
+$('handoff').onclick=()=>{
+  if(!car)return;
+  const start=car.spawn();
+  if(!start){notice('Stop on the road before starting RC Cars.');return}
+  command('quick-city',start);
+};
 function startDrive(stunt){
-  if(!model?.demo||busy)return;
+  if(!model?.demo||busy||sending||state.watching)return;
+  const selectedStart=model.starts?.[Number($('practicePoint').value)];
+  const start=stunt?(selectedStart?.[1]||model.practice.start):marker('Player');
+  if($('driveMode').value==='game'){
+    if(!state.active)command('quick-city',start);
+    return;
+  }
   stopRide();finish();keys.clear();hierarchy.clear();selectTool('scene');
   const actors=model.shoppers.length?shoppers(model,xyz):null;
   practice=stunt;
-  const selectedStart=model.starts?.[Number($('practicePoint').value)];
-  const start=practice?(selectedStart?.[1]||model.practice.start):marker('Player');
   try{car=driver(model,xyz,start,actors);crowd=actors}
   catch(error){notice(error.message);return}
   if(model.shortcuts){
@@ -1017,6 +1079,7 @@ function startDrive(stunt){
   }
   canvas.focus();route.visible=false;
   $('drive').textContent='Stop driving';
+  $('driveMode').disabled=true;$('handoff').hidden=false;
   $('driveHint').textContent='WASD · R reset · Esc exit';
 };
 $('ride').onclick=()=>{
@@ -1088,7 +1151,12 @@ function frame(time){
   }
   if(!$('target').hidden&&hot)previewStart();
   if(drag?.before&&!drag.tree)sculpt(dt);
-  else if(hot){trackBrush(inside&&!drag?pick():null);hot=false}
+  else if(hot){
+    // Defer scene hover picking until the camera stops moving.
+    const flying=tool==='scene'&&keys.size;
+    trackBrush(inside&&!drag&&!flying?pick():null);
+    hot=false;hover=!!flying;
+  }
   if(tool==='objects')positionPins();
   handles.draw();
   if(mapTime<0||time-mapTime>70){drawMap();mapTime=time}
@@ -1097,7 +1165,7 @@ function frame(time){
   // The sun sees a different frustum. Include every caster when the static
   // shadow map is refreshed. Ordinary frames only submit camera-visible parts.
   if(surfaces?.mesh.visible)surfaces.view.cull(camera,renderer.shadowMap.enabled&&renderer.shadowMap.needsUpdate);
-  renderer.render(scene,camera);
+  renderer.render(scene,camera);measureFrame(time);
   if(!painted){
     painted=true;
     fetch('ready').catch(()=>{});

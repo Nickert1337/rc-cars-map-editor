@@ -190,9 +190,11 @@ def exercise_city(page, ready, capture):
         const p=new T.Vector3(),probe=cityCollision(m,m.xyz),conflicts=new Set();
         const step=suspension(probe);
         let y=m.markers.cp_1[1]-.08,flight=0;
-        for(let i=0;i<1600;i++){
-          curve.getPointAt(i/1600,p);
-          const n=step(p.x,y,p.z,curve.getLength()/(1600*5.5));
+        // Use the same small steps as the lap camera on the rougher surface.
+        const samples=Math.max(1600,Math.ceil(curve.getLength()/.05));
+        for(let i=0;i<samples;i++){
+          curve.getPointAt(i/samples,p);
+          const n=step(p.x,y,p.z,curve.getLength()/(samples*5.5));
           if(n.airborne)flight++;
           if(n.hit||Math.abs(n.floor-(p.y-.08))>.23){
             conflicts.add((n.hit||'height')+' '+Math.round(p.x)+' '+Math.round(p.z));
@@ -203,20 +205,43 @@ def exercise_city(page, ready, capture):
           if(makeCity(key,'City_1-layout-4').parts.length!==455)results.push('Canal layout 4 changed');
           if(makeCity(key,'City_1-layout-5').xyz.length!==283422*3)results.push('Canal layout 5 changed');
           // Check the actual road surface, including both inside edges of each turn.
-          const strips=m.parts.filter(part=>part[2]===221&&part[5]===336);
+          const previous=makeCity(key,'City_1-layout-6');
+          if(previous.xyz.length!==300538*3||previous.relief)results.push('Canal layout 6 changed');
+          for(const [name,start] of m.starts){
+            const car=driver(m,m.xyz,start),point=car.spawn();
+            if(!point||Math.abs(point[1]-.48-car.position.y)>.001||
+              Math.abs(Math.sin((point[3]-start[3])*Math.PI/360))>.001)results.push(['Spawn',name]);
+          }
+          // Curvature in a two-unit window ignores the overall climb and banking.
+          const along=[],across=[];
+          for(let i=0;i<142;i++){
+            const t=(i+.33)/142,mid=curve.getPointAt(t),d=curve.getTangentAt(t).setY(0).normalize();
+            const floor=(x,z)=>m.ground(x,z,mid.y),h=floor(mid.x,mid.z);
+            for(const [vx,vz,out] of [[d.x,d.z,along],[-d.z,d.x,across]]){
+              const left=floor(mid.x-vx,mid.z-vz),right=floor(mid.x+vx,mid.z+vz);
+              if(Math.max(Math.abs(left-h),Math.abs(right-h))<.32)out.push(Math.abs(h-(left+right)/2));
+            }
+          }
+          for(const data of [along,across]){
+            if(data.length<120||data.sort((a,b)=>a-b)[Math.floor(data.length*.8)]<.012)
+              results.push('Missing road relief');
+          }
+          const steps=m.roadSteps;
+          const strips=m.parts.filter(part=>m.roadOffsets.has(part[4]));
           const centerline=[],a=new T.Vector3(),b=a.clone(),c=a.clone(),normalAt=a.clone();
           if(strips.length!==56)results.push('Missing district road segments');
           for(const [name,first,,,offset] of strips){
-            for(let f=offset*3;f<(offset+288)*3;f+=3){
+            for(let f=offset*3;f<(offset+steps*24)*3;f+=3){
               a.fromArray(m.xyz,m.triangles[f]*3);
               b.fromArray(m.xyz,m.triangles[f+1]*3);
               c.fromArray(m.xyz,m.triangles[f+2]*3);
               if(T.Triangle.getNormal(a,b,c,normalAt).y<.7)results.push('Folded road at '+name);
             }
-            for(let i=0;i<12;i++)centerline.push(new T.Vector3().fromArray(m.xyz,(first+13*i+6)*3));
+            for(let i=0;i<steps;i++)centerline.push(new T.Vector3().fromArray(m.xyz,(first+13*i+6)*3));
           }
           centerline.forEach((v,i)=>{
             a.subVectors(v,centerline.at(i-1));b.subVectors(centerline[(i+1)%centerline.length],v);
+            a.y=b.y=0;
             if(a.angleTo(b)>T.MathUtils.degToRad(8))results.push('Abrupt heading change at '+i);
           });
           for(const name of ['canal_setts','canal_brick','canal_oak','canal_stone'])
@@ -292,13 +317,14 @@ def exercise_city(page, ready, capture):
           results.push('Rail crossing heights');
         const stunt=driver(m,m.xyz,m.practice.start);
         if(key==='City_1'){
-          let peak=0;
+          let peak=0,airborne=false;
           for(let tick=0;tick<350&&stunt.position.x<6;tick++){
             const hit=stunt.advance(1/60,1,0);
+            if(!stunt.spawn())airborne=true;
             peak=Math.max(peak,stunt.position.y);
             if(hit){results.push('Could not land '+hit);break}
           }
-          if(peak<2||stunt.position.x<6||stunt.position.y>.62)results.push('Jump short');
+          if(!airborne||peak<2||stunt.position.x<6||stunt.position.y>.62)results.push('Jump short');
         }
         const start=m.markers.Player;
         function drive(xyz){
@@ -365,6 +391,8 @@ def exercise_city(page, ready, capture):
         assert "from RC Cars" in page.inner_text("#textureStatus")
         assert "NPCs" in page.inner_text("#textureStatus") and "unavailable" not in page.inner_text("#textureStatus")
         assert page.is_enabled("#installCity") and page.is_enabled("#cityQuick")
+        assert page.evaluate("""() => document.querySelector('#game').getBoundingClientRect().bottom
+            < document.querySelector('#viewButtons').getBoundingClientRect().top""")
         capture("city-" + str(i))
         with page.expect_response("**/quick-city") as quick:
             page.click("#cityQuick")
@@ -373,6 +401,17 @@ def exercise_city(page, ready, capture):
         assert [a[0] for a in data["city"]["actors"]] == [["Woman", "Man"], ["Woman", "Man", "Woman"], ["Woman"]][i-1]
         assert len(data["spawn"]) == 4 and len(data["city"]["triangles"]) > 30000
         page.wait_for_function("() => !document.querySelector('#cityQuick').disabled")
+        assert page.inner_text("#drive") == "Drive in RC Cars"
+        if i == 1:
+            for button, expected in [("#drive", data["city"]["markers"]["Player"]),
+                                     ("#practice", [-14, 8.68, -6, 0])]:
+                page.select_option("#practicePoint", "2")
+                with page.expect_response("**/quick-city") as native:
+                    page.click(button)
+                assert native.value.request.post_data_json["spawn"] == expected
+                page.wait_for_function("() => !document.querySelector('#drive').disabled")
+            page.select_option("#practicePoint", "0")
+        page.select_option("#driveMode", "preview")
         page.click("#drive")
         assert page.inner_text("#drive") == "Stop driving"
         page.keyboard.down("w")
@@ -381,14 +420,20 @@ def exercise_city(page, ready, capture):
         page.wait_for_timeout(650)
         page.keyboard.up("w")
         if i == 1:
+            with page.expect_response("**/quick-city") as here:
+                page.click("#handoff")
+            launch = here.value.request.post_data_json
+            assert launch["spawn"][2] < 38 and launch["city"]["markers"]["Player"][2] == 38
+            page.click("#drive")
             page.keyboard.press("Backspace")
             assert page.is_visible("#lapTime")
         page.keyboard.press("r")
         page.keyboard.press("Escape")
         assert page.inner_text("#drive") == "Drive in editor"
         if i == 1:
-            assert page.locator("#practicePoint option").count() == 6
-            for index, name in [(1, "pier"), (2, "warehouse"), (3, "market"), (4, "pipe"), (5, "cellars")]:
+            assert page.locator("#practicePoint option").count() == 9
+            for index, name in [(1, "pier"), (2, "warehouse"), (3, "market"), (4, "pipe"), (5, "cellars"),
+                                (6, "drains"), (7, "rollers"), (8, "ruts")]:
                 page.select_option("#practicePoint", str(index))
                 page.click("#practice")
                 assert "Practice" in page.inner_text("#lapTime")
@@ -405,6 +450,7 @@ def exercise_city(page, ready, capture):
         page.wait_for_function("() => document.querySelector('#rideProgress').value > 0.01")
         page.keyboard.press("Escape")
         assert page.is_hidden("#rideProgress")
+        page.select_option("#driveMode", "game")
     page.click("#sceneMode")
     page.fill("#sceneSearch", "Blue tram")
     page.locator("#sceneTree .label").filter(has_text="Blue tram").click()
@@ -449,6 +495,12 @@ def exercise(page, url):
 
     ready("Beach_1")
     assert page.is_visible("#scenePanel") and page.is_visible("#sceneKeys")
+    page.keyboard.press("F3")
+    page.wait_for_function("() => document.querySelector('#metrics').textContent.includes('triangles')")
+    page.select_option("#quality", "fast")
+    page.select_option("#quality", "auto")
+    page.keyboard.press("F3")
+    assert page.is_hidden("#metrics")
     page.click("#terrainMode")
     capture("terrain")
     clip = dict(x=370, y=280, width=660, height=300)

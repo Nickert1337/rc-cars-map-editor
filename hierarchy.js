@@ -133,10 +133,13 @@ export function createHierarchy(scene,focus,commit,notice,recordRename,invalidat
     $('meshTools').disabled=locked||!parts.length;
     $('renameNode').disabled=locked||selection.size!==1;
   }
+  let selectedVertices=0;
   function updateBounds(){
+    selectedVertices=0;
     bounds.makeEmpty();
     const p=new T.Vector3();
     for(const [,first,count] of parts){
+      selectedVertices+=count;
       for(let i=first;i<first+count;i++)bounds.expandByPoint(p.fromArray(positions,i*3));
     }
   }
@@ -145,12 +148,23 @@ export function createHierarchy(scene,focus,commit,notice,recordRename,invalidat
     projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     const center=bounds.getCenter(new T.Vector3()).applyMatrix4(projection);
     extent.set(0,0);
-    for(const [,first,count] of parts){
+    function include(){
+      screenPoint.applyMatrix4(projection);
+      if(Math.abs(screenPoint.z)>1)return;
+      extent.x=Math.max(extent.x,Math.abs(screenPoint.x-center.x));
+      extent.y=Math.max(extent.y,Math.abs(screenPoint.y-center.y));
+    }
+    // Project the enclosing box for large selections during camera movement.
+    if(selectedVertices>8192){
+      const {min,max}=bounds;
+      for(let i=0;i<8;i++){
+        screenPoint.set(i&1?max.x:min.x,i&2?max.y:min.y,i&4?max.z:min.z);
+        include();
+      }
+    }else for(const [,first,count] of parts){
       for(let i=first;i<first+count;i++){
-        screenPoint.fromArray(positions,i*3).applyMatrix4(projection);
-        if(Math.abs(screenPoint.z)>1)continue;
-        extent.x=Math.max(extent.x,Math.abs(screenPoint.x-center.x));
-        extent.y=Math.max(extent.y,Math.abs(screenPoint.y-center.y));
+        screenPoint.fromArray(positions,i*3);
+        include();
       }
     }
     return extent;

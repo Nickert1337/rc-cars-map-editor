@@ -17,10 +17,11 @@ export function cityCollision(model,xyz,crowd=null){
   }
   for(const [name,,,solid,offset,count,shape] of model.parts){
     if((!solid&&!shape)||(crowd&&crowd.names.has(name)))continue;
+    const roadEnd=model.roadOffsets?.has(offset)?3*(offset+model.roadSteps*24):0;
     for(let i=3*offset;i<3*(offset+count);i+=3){
       read(i);
       bounds.makeEmpty().expandByPoint(tri.a).expandByPoint(tri.b).expandByPoint(tri.c);
-      const entry={i,name,min:bounds.min.y,max:bounds.max.y,up:tri.getNormal(normal).y};
+      const entry={i,name,road:i<roadEnd,min:bounds.min.y,max:bounds.max.y,up:tri.getNormal(normal).y};
       bounds.expandByScalar(radius);
       for(let x=cell(bounds.min.x);x<=cell(bounds.max.x);x++)
         for(let z=cell(bounds.min.z);z<=cell(bounds.max.z);z++){
@@ -30,7 +31,7 @@ export function cityCollision(model,xyz,crowd=null){
         }
     }
   }
-  return function probe(x,y,z,air=false){
+  function ground(x,y,z){
     const faces=grid.get(index(cell(x),cell(z)))||[];
     ray.origin.set(x,y+.13,z);
     let floor=-Infinity;
@@ -39,6 +40,11 @@ export function cityCollision(model,xyz,crowd=null){
       read(face.i);
       if(ray.intersectTriangle(tri.a,tri.b,tri.c,true,contact))floor=Math.max(floor,contact.y);
     }
+    return floor;
+  }
+  function probe(x,y,z,air=false){
+    const faces=grid.get(index(cell(x),cell(z)))||[];
+    const floor=ground(x,y,z);
     if(!Number.isFinite(floor)&&!air)return {hit:'Edge of road'};
     const height=air?y:floor;
     bounds.min.set(x-radius,height+.15,z-radius);
@@ -48,17 +54,23 @@ export function cityCollision(model,xyz,crowd=null){
     }
     for(const face of faces){
       if(face.min>bounds.max.y||face.max<bounds.min.y)continue;
+      // The chassis tilts with continuous slopes. Keep walls, steep edits,
+      // raised decks and separate props in the narrow-phase collision test.
+      if(face.road&&face.up>.84&&face.min<height+.23&&!air)continue;
       read(face.i);
       if(bounds.intersectsTriangle(tri))return {hit:face.name};
     }
     return {floor};
-  };
+  }
+  probe.ground=ground;
+  return probe;
 }
 
 // Use a separate pose buffer so animated legs and moving collision boxes
 // never change a project or an exported mesh.
 export function shoppers(model,xyz){
   if(model.nativePeople){
+    const ground=model.roadSampler?.(xyz);
     const actors=model.shoppers.map((a,i)=>{
       const home=new T.Box3(vec(a.x-.22,a.y,a.z-.22),vec(a.x+.22,a.y+1.85,a.z+.22));
       return {...a,name:'Shopper '+(i+1),home,bounds:home.clone()};
@@ -69,7 +81,7 @@ export function shoppers(model,xyz){
       actors.forEach((a,i)=>{
         const start=model.shoppers[i],phase=time*(.94+.08*i),t=.5-.5*Math.cos(phase);
         a.x=start.x+a.dx*t;a.z=start.z+a.dz*t;
-        a.y=model.ground?.(a.x,a.z,start.y,xyz)??start.y;
+        a.y=ground?.(a.x,a.z,start.y)??start.y;
         a.back=Math.sin(phase)<0;
         a.stride=Math.sin(time*10)*Math.sin(phase);
         a.bounds.copy(a.home).translate(vec(a.dx*t,a.y-start.y,a.dz*t));
@@ -139,7 +151,7 @@ export function suspension(probe){
 export function driver(model,xyz,player,crowd=null){
   const probe=cityCollision(model,xyz,crowd),step=suspension(probe);
   const position=vec().fromArray(player);
-  let speed=0,angle=T.MathUtils.degToRad(player[3]);
+  let airborne=false,speed=0,angle=T.MathUtils.degToRad(player[3]);
   const start=probe(position.x,position.y-.4,position.z);
   if(start.hit)throw Error('Start blocked by '+start.hit+'. Move Player onto open ground.');
   position.y=start.floor;
@@ -155,8 +167,16 @@ export function driver(model,xyz,player,crowd=null){
       const x=position.x+Math.sin(angle)*delta,z=position.z+Math.cos(angle)*delta;
       const next=step(x,position.y,z,dt/steps);
       if(next.hit){speed=0;return next.hit}
+      airborne=!!next.airborne;
       position.set(x,next.floor,z);
     }
+  }
+  function spawn(){
+    if(airborne)return null;
+    const {x,y,z}=position,contact=probe(x,y,z);
+    if(contact.hit||Math.abs(y-contact.floor)>.05)return null;
+    const yaw=Math.atan2(Math.sin(angle),Math.cos(angle));
+    return [x,contact.floor+.48,z,T.MathUtils.radToDeg(yaw)];
   }
   function view(camera,buggy){
     if(!buggy){
@@ -165,10 +185,14 @@ export function driver(model,xyz,player,crowd=null){
       return;
     }
     const dx=Math.sin(angle),dz=Math.cos(angle);
-    const floor=distance=>probe(position.x+dx*distance,position.y,position.z+dz*distance).floor;
-    const pitch=Math.atan(((floor(.28)??position.y)-(floor(-.28)??position.y))/.56);
+    const floor=(along,across)=>{
+      const y=probe.ground(position.x+dx*along+dz*across,position.y,position.z+dz*along-dx*across);
+      return Number.isFinite(y)?y:position.y;
+    };
+    const pitch=airborne?0:Math.atan((floor(.28,0)-floor(-.28,0))/.56);
+    const roll=airborne?0:Math.atan((floor(0,.2)-floor(0,-.2))/.4);
     buggy.position.copy(position);
-    buggy.rotation.set(-pitch,angle,0,'YXZ');
+    buggy.rotation.set(-pitch,angle,roll,'YXZ');
     // Bring the camera forward under counters and when backing up against a wall.
     let arm=0;
     for(let i=1;i<=12;i++){
@@ -181,7 +205,7 @@ export function driver(model,xyz,player,crowd=null){
     camera.position.copy(position).add(vec(-dx*arm,.46+arm*((model.district?.19:.29)-.6*pitch),-dz*arm));
     camera.rotation.set((model.district?-.091:-.185)+pitch*.6,angle+Math.PI,0,'YXZ');
   }
-  return {advance,view,position};
+  return {advance,view,position,spawn};
 }
 
 // The chase car is a view aid. It is independent of the scene and export.

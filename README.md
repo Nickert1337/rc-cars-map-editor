@@ -31,23 +31,29 @@ $env:RCCARS_DIR = 'D:\SteamLibrary\steamapps\common\RCCars'
 python fly.py
 ```
 
+### Camera performance
+
+The launcher uses a dedicated Chrome or Edge profile under `%LOCALAPPDATA%\RC Cars Map Editor` and requests Direct3D 11. Your everyday browser can keep its own settings. Press **F3** while flying or click the graphics adapter in the header to inspect frame times, render resolution, visible triangles and draw calls. The editor stops rendering when idle.
+
+**Auto** reduces the pixel count on a software renderer. **Performance** limits the resolution on any adapter. **Full resolution** uses the normal device scale up to 1.7. These settings affect only the viewport. The exported mesh stays the same.
+
 ## Amsterdam examples
 
 Open **Amsterdam · Examples** in the circuit list. The [City generator](city.js) builds three fictional courses with editable meshes, checkpoints and player starts. The [material loader](city-art.js) reads street, brick, wood, water, foliage and other textures from your local game. The texture status shows how many came from RC Cars. Signs, window details and lighting use editor artwork. A fallback is available when the game texture helper is missing.
 
 | Course | Challenge | Practice from the right panel |
 | --- | --- | --- |
-| [City 1 · Canal Loop](docs/screenshots/city-1.png) | Descend to the wharf, return through a warehouse above the same road, then cross a flower market and a dig site. | Pick one of six starts, then choose **Drive section**. |
-| [City 2 · Market Square](docs/screenshots/city-2.png) | Dodge shoppers, dive under two market counters and climb the loading dock. | [Go under a stall](docs/screenshots/stunt-2.png) lines you up with the apple stand. Watch the legs of the counter. |
-| [City 3 · Last Tram](docs/screenshots/city-3.png) | Race under the flyover, weave through a bike shop and cross above the tram tracks. | [Enter bike shop](docs/screenshots/stunt-3.png) starts outside the entrance. Steer between the displays. |
+| [City 1 · Canal Loop](docs/screenshots/city-1.png) | Descend to the wharf, return through a warehouse above the same road, then cross a flower market and a dig site. | Pick one of nine starts, then choose **Section in RC Cars**. |
+| [City 2 · Market Square](docs/screenshots/city-2.png) | Dodge shoppers, dive under two market counters and climb the loading dock. | [Apple stand](docs/screenshots/stunt-2.png) lines you up with the apple stand. Watch the legs of the counter. |
+| [City 3 · Last Tram](docs/screenshots/city-3.png) | Race under the flyover, weave through a bike shop and cross above the tram tracks. | [Bike shop](docs/screenshots/stunt-3.png) starts outside the entrance. Steer between the displays. |
 
 ### Canal Loop driving prototype
 
 ![The warehouse crossing above the low wharf in Canal Loop](docs/screenshots/city-1.png)
 
-Layout 6 uses a smoother road profile and a new [Canal material atlas](art/README.md) for paving, brick, oak and stone. The textures are embedded in City 1 exports. Surface relief, contact shadows and the low chase camera are editor effects. Open City 1 from the track list to see the new layout. Opening an existing project retains its saved layout and vertex numbering.
+Layout 7 adds uneven cobbles, drainage channels, staggered rises, banked turns and dirt ruts to the road mesh. Both the exported collision geometry and the editor use the new surface. The [Canal material atlas](art/README.md) supplies paving, brick, oak and stone. Open City 1 from the track list for the current layout. Existing projects keep their layout and vertex numbering.
 
-Choose **Drive in editor** to start behind the line. The prototype follows a 590-unit route through 11 gates with about eight units of elevation change. The clock starts at the first gate. The white ring on the minimap marks the next gate. Return through the start after gate 11 to record a lap. Press **Backspace** to recover at the last gate with the clock running, **R** to restart or **Esc** to fly again.
+**Drive in RC Cars** launches the installed game at Player. Read [Driving controls](#driving-controls) before starting a race. For an in-browser lap, select **Editor preview** and **Drive in editor**. The prototype follows a 590-unit route through 11 gates with about eight units of elevation change. The clock starts at the first gate. The white ring on the minimap marks the next gate. Return through the start after gate 11 to record a lap. Press **Backspace** to recover at the last gate with the clock running, **R** to restart or **Esc** to fly again.
 
 The continuous main route needs no jump. Orange dashes on the minimap show three optional cuts. They rejoin the course before the next gate.
 
@@ -59,6 +65,9 @@ The continuous main route needs no jump. Orange dashes on the minimap show three
 | [Warehouse](docs/screenshots/canal-warehouse.png) | Cross the upper floor between the coffee crates and the raised pallet. |
 | [Flower market](docs/screenshots/canal-market.png) | Slip under a counter or steer around the shoppers on the descent. |
 | [Drain pipe](docs/screenshots/canal-pipe.png) | Aim for the pipe or take the wide bank past the excavator. |
+| [Cobbled drains](docs/screenshots/canal-drains.png) | Cross the drainage channels at an angle on the descent. |
+| [East quay rollers](docs/screenshots/canal-rollers.png) | Thread between the staggered crests along the quay. |
+| [Rutted bank](docs/screenshots/canal-ruts.png) | Follow the shallow line around the ridges on the dirt bank. |
 
 The current Canal Loop places signs, market stalls, loose bricks, lamps and crates against the road triangles. Their initial heights account for the camber and both levels of the warehouse crossing. Moving static meshes or sculpting the road later leaves the other meshes in place.
 
@@ -72,7 +81,11 @@ The practice menu, chase buggy, lap clock and shortcut hints are editor aids. Th
 
 ### Driving controls
 
-**Drive in editor** starts at Player. Use **WASD** or the arrow keys to accelerate, brake, reverse and turn. **R** resets to your current start or practice point. **Esc** returns to free flight. The driving preview uses a simplified car, gravity, collision checks against the edited geometry and shoppers walking across the route. RC Cars has its own physics.
+**RC Cars · native** is the default for City examples. Back up Urban 2 before testing and quit any running game. **Drive in RC Cars** uses the current Player marker. **Section in RC Cars** uses the selected practice start. Both include unsaved edits, temporarily replace Urban 2 and request a minimized game window. Open RC Cars from the taskbar and quit the game to restore the original. The editor and the game run in separate windows.
+
+Select **Editor preview** for a local test. **Drive in editor** starts at Player. Use **WASD** or the arrow keys to accelerate, brake, reverse and turn. **R** resets to your current start or practice point. **Esc** returns to free flight. The driving preview uses a simplified car, gravity, collision checks against the edited geometry and shoppers walking across the route. RC Cars has its own physics.
+
+During a preview, **Start here in RC Cars** starts a fresh race at the car's current ground position and heading. Land first. The launch leaves your project start unchanged. The game initializes its own speed, lap counter and NPCs.
 
 **Preview lap** follows the gate and waypoint curve at a steady speed with shoppers at their initial positions. It stops at obstacles. Enable **Route and gates** to see where to adjust the route after moving a mesh. **Save as…** stores your edits in a JSON project. Older projects reopen with their original layout.
 

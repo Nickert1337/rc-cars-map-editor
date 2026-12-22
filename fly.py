@@ -18,6 +18,15 @@ from terrain import World, digest
 from surfaces import CITY_MATERIALS, canal_materials, city_materials, people_buffer, surface_buffer
 
 
+def editor_command(exe, url):
+    # Reusing a running Chrome process inherits its WebGL backend, including
+    # software-only profiles. Keep this editor independent of personal settings.
+    root = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "RC Cars Map Editor"
+    profile = root / (exe.stem + "-profile")
+    return [str(exe), f"--user-data-dir={profile}", "--no-first-run",
+            "--no-default-browser-check", "--enable-gpu", "--use-angle=d3d11", "--app="+url]
+
+
 def open_editor(url):
     """Use a separate 3D window. Respect the system default for all other links."""
     for browser in ("Google/Chrome/Application/chrome.exe", "Microsoft/Edge/Application/msedge.exe"):
@@ -28,7 +37,7 @@ def open_editor(url):
             exe = Path(directory)/browser
             if exe.is_file():
                 try:
-                    subprocess.Popen([str(exe), "--app="+url],close_fds=True)
+                    subprocess.Popen(editor_command(exe, url), close_fds=True)
                     return
                 except OSError:
                     continue

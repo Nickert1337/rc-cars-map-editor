@@ -13,7 +13,7 @@ header{height:64px;background:#111e27;border-bottom:1px solid var(--line)}
 #viewport{position:fixed;inset:64px 0 42px;overflow:hidden}#viewport canvas{display:block;touch-action:none;outline:none}
 footer{height:42px;bottom:0;background:#111e27;color:var(--dim);font-size:12px;gap:14px;white-space:nowrap}
 kbd{font:600 11px 'Segoe UI';color:white;border:1px solid #42535d;padding:2px 6px;border-radius:4px;margin-right:4px}
-.panel{position:absolute;background:#10202af2;box-shadow:0 10px 24px #0003;border:1px solid var(--line);border-radius:13px;backdrop-filter:blur(12px);padding:16px}
+.panel{position:absolute;background:#10202af2;box-shadow:0 10px 24px #0003;border:1px solid var(--line);border-radius:13px;padding:16px}
 aside{top:82px;left:18px;width:242px;max-height:calc(100vh - 146px);overflow:auto;scrollbar-width:thin}
 h2{font-size:11px;text-transform:uppercase;letter-spacing:1.55px;font-weight:700;color:var(--dim);margin:0 0 12px}
 #tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
@@ -123,15 +123,35 @@ aside.browsing{width:min(330px,38vw)}
 #sceneHint{margin-top:5px}
 @media(max-width:1100px){#sceneBar{left:auto;right:18px;top:auto;bottom:67px;transform:none}#sceneKeys{padding:0 8px}}
 @media(max-width:900px){aside{width:242px}#sceneBar{font-size:11px}}
+#performance{display:flex;align-items:center;gap:7px;font:12px 'Segoe UI';color:var(--dim);font-variant-numeric:tabular-nums}
+#performance button,#performance select{font-size:12px;padding:7px 9px}
+#gpu.software{color:var(--gold)}
+#metrics{position:absolute;z-index:3;top:66px;right:250px;background:#0b1c25f5;border-radius:6px;padding:9px 13px;color:white;font:12px/1.6 Consolas,monospace;white-space:pre;pointer-events:none}
+#driveMode{width:100%;margin:4px 0;padding:7px}
+#demo:has(#handoff:not([hidden])) hr,#demo:has(#handoff:not([hidden])) hr~*{display:none}
+#game h2{margin-bottom:7px}
+#game p{margin:5px 0}
+#demo hr{margin:9px 0}
+@media(max-width:1210px){#quality{display:none}#performance button{font-size:11px}}
+@media(max-width:1020px){#performance{display:none}}
+@media(max-height:940px){
+  #game{padding:12px}
+  #game button{padding:7px 4px;margin-top:4px}
+  #game select{padding:5px}
+  #demo p{margin:5px 0}
+}
+@media(max-width:1100px){#game button{font-size:12px;padding-inline:3px}}
 </style></head>
 <body>
 <header><div class="brand"><b>RC</b><span>CIRCUIT / 3D</span></div>
 <select id="track" aria-label="Circuit"></select>
 <button id="undo" title="Undo (Ctrl+Z)" disabled>↶</button><button id="redo" title="Redo (Ctrl+Y)" disabled>↷</button>
 <div id="dirty"></div><div class="spacer"></div>
+<div id="performance"><button id="gpu" title="Toggle performance details (F3)" aria-pressed="false">GPU</button>
+<select id="quality" aria-label="Render quality"><option value="auto">Auto</option><option value="full">Full resolution</option><option value="fast">Performance</option></select></div>
 <button id="help">Help</button><button id="open">Open project</button>
 <input hidden id="file" type="file" accept=".json"><button id="save" class="primary">Save as…</button></header>
-<div id="viewport"><div id="pins"></div><div id="target" hidden></div>
+<div id="viewport"><output id="metrics" hidden></output><div id="pins"></div><div id="target" hidden></div>
 <div id="frame" hidden>
   <button data-grip="scale" style="left:0;top:0;cursor:nwse-resize" title="Scale from center" aria-label="Scale top left"></button>
   <button data-grip="scale" style="left:100%;top:0;cursor:nesw-resize" title="Scale from center" aria-label="Scale top right"></button>
@@ -212,7 +232,9 @@ aside.browsing{width:min(330px,38vw)}
   <h2>Amsterdam · Example</h2>
   <h3 id="demoTitle"></h3>
   <div id="course"></div>
-  <button id="drive" class="primary">Drive in editor</button>
+  <select id="driveMode" aria-label="Driving engine"><option value="game">RC Cars · native</option><option value="preview">Editor preview</option></select>
+  <button id="drive" class="primary">Drive in RC Cars</button>
+  <button id="handoff" hidden>Start here in RC Cars</button>
   <select id="practicePoint" aria-label="Practice start" hidden></select>
   <button id="practice" hidden></button>
   <button id="ride">Preview lap</button>
@@ -255,7 +277,7 @@ aside.browsing{width:min(330px,38vw)}
 <span><kbd>Q E</kbd> Down / up</span><span><kbd>Shift</kbd> Faster</span><span><kbd>Wheel</kbd> Forward / back</span><span><kbd>F</kbd> Focus</span></footer>
 <div id="toast">Loading scene…</div>
 <dialog id="guide"><strong>Test your track</strong>
-<p>In City, choose <strong>Drive in editor</strong> to steer with WASD or the arrow keys. Press R to reset and Esc to exit. <strong>Preview lap</strong> follows your waypoints and stops at obstacles. On Canal Loop, orange dashes on the minimap mark shortcuts. Drive through the gates in order to time a lap, or pick a practice start and choose <strong>Drive section</strong>.</p>
+<p>Choose <strong>RC Cars · native</strong> to start a temporary Urban 2 race in the installed game at Player or a selected section. Open the minimized game from the taskbar. Quit to restore Urban 2. In <strong>Editor preview</strong>, choose <strong>Drive in editor</strong> to steer with WASD or the arrow keys. Press R to reset and Esc to exit. <strong>Preview lap</strong> follows your waypoints and stops at obstacles. Use <strong>Start here in RC Cars</strong> to start a fresh race at your preview position and heading. Press F3 for renderer details. On Canal Loop, orange dashes on the minimap mark shortcuts. Drive through the gates in order to time a lap, or pick a practice start and choose <strong>Drive section</strong>.</p>
 <p>Experimental City export replaces Urban 2 temporarily. <strong>Test quick</strong> uses the camera target and restores after exit. <strong>Export to Urban 2</strong> uses Player and stays installed until you choose Restore. Back up your game and save your project first.</p>
 <p>Fly with WASD and hold the right mouse button to look around. Click the minimap to jump to a location. Press F to fly to the surface under the pointer.</p>
 <p>Select a brush and hold the left mouse button to edit. Turn on Wireframe to see individual vertices. Move shifts terrain horizontally. Coincident vertices move together unless you isolate a mesh.</p>

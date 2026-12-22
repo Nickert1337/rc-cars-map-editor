@@ -45,14 +45,15 @@ export function exportCity(model,xyz,changes={}){
 // The local Z axis points out of the front of a facade or market stall.
 export function makeCity(key,source){
   const canal=key==='City_1',market=key==='City_2',night=key==='City_3';
-  const current=key+'-layout-'+(canal?6:4);
-  const district=canal&&(!source||source===current);
-  const nativePeople=!source||source===current||canal&&source==='City_1-layout-5';
+  const current=key+'-layout-'+(canal?7:4);
+  const relief=canal&&(!source||source===current);
+  const district=relief||canal&&source==='City_1-layout-6';
+  const nativePeople=district||!source||source===current||canal&&source==='City_1-layout-5';
   const legacy=source===key+'-layout-1';
   const stunts=!legacy&&source!==key+'-layout-2';
   const rand=randomStream(302);
   const title=examples[key];
-  const model={demo:title,night,nativePeople,district,track:key+'.sb',source:nativePeople?current:key+'-layout-'+(legacy?1:stunts?3:2),
+  const model={demo:title,night,nativePeople,district,relief,track:key+'.sb',source:nativePeople?current:key+'-layout-'+(legacy?1:stunts?3:2),
     shoppers:[],
     tree:[[title,-1]],parts:[],xyz:[],triangles:[],materials:[],palette:[],uv:[],colors:[],
     types:{},markers:{},route:[],bounds:[[-32,-4,-40],[32,30,40]]};

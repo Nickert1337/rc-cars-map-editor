@@ -74,31 +74,78 @@ function districtRoad(){
   return {road,widthAt:s=>sample(s,3),points};
 }
 
+// Smooth compact profiles in road coordinates. The crest can cross the
+// street diagonally, or fade before the other lane to leave a faster line.
+function reliefAt(s,lane,edge,turn){
+  const u=Math.abs(edge);
+  const smooth=(a,b,t)=>T.MathUtils.smoothstep(t,a,b);
+  const zone=(a,b)=>smooth(a,a+.35,s)*(1-smooth(b-.35,b,s));
+  const bell=t=>Math.abs(t)<1?(1-t*t)**3:0;
+  const ridge=(at,width,height,skew=0)=>height*bell((s-at-skew*lane)/width);
+  const verge=1-smooth(.73,1,u);
+  const fixed=zone(0,6.8)+zone(7.5,14.4)+zone(15.65,22.4)+zone(23.8,24.94)+
+    zone(25.55,30.5)+zone(31.55,36.98)+zone(39.1,42.85)+zone(43.55,47.55)+zone(48.55,55.95);
+  const dirt=zone(43.5,47.6),timber=zone(15.6,22.5);
+  const left=bell((lane+1.55)/2.35),right=bell((lane-1.6)/2.5);
+  // Drainage crown and uneven setts. Keep both curbs, deck mouths and the
+  // two floors of the warehouse at the original design elevation.
+  const crown=.032*(1-u*u)-.062*bell((u-.72)/.18);
+  const bank=-turn*edge*.29;
+  const undulation=.024*Math.sin(13.9*s+lane*.78)+.013*Math.sin(21.3*s-1.43*lane)
+      +.027*Math.sin(6.7*s+2.55*lane)+.014*Math.cos(3.35*lane-2.8*s);
+  const joints=.038*Math.cos(5*pi*s+.24*lane)+.028*Math.sin(2.4*lane+4*s);
+  let y=fixed*(bank+crown+T.MathUtils.lerp(undulation,joints,timber));
+  // Settled paving near the starting quay, then the two wharf drains.
+  y+=ridge(.78,.32,.132,.066)-ridge(1.3,.28,.085,-.04)*right
+    +ridge(2.58,.4,.12,.08)*left-ridge(4.46,.24,.082,.038)
+    +ridge(5.58,.23,.093,-.055)-ridge(8.43,.2,.08,.065)
+    +ridge(9.43,.39,.18,-.045)*(1-right)+ridge(11.62,.31,.16,.06)*right;
+  // Stagger the rises at the east quay so drivers can thread between them.
+  y+=ridge(26.55,.47,.22,.03)*(.25+.75*right)-ridge(27.1,.38,.068,.05)
+    +ridge(28.24,.44,.17,-.05)*(1-right)+ridge(29.48,.26,.131,.035)
+    +ridge(32.4,.4,.126,-.06)*left-ridge(34.56,.31,.097,.04)*right
+    +ridge(36.15,.42,.15,.035)+ridge(40.43,.3,.11,-.04);
+  // Wheel ruts flank alternating soil ridges, with a shallower outside line.
+  y+=dirt*(.056*Math.sin(s*9.1+lane*.7)-.082*(bell((lane-.86)/.52)+bell((lane+.86)/.52)))
+    +ridge(44.51,.38,.2,-.045)*(1-.83*right)+ridge(45.46,.4,.21,.026)*(1-.78*left)
+    +ridge(46.43,.42,.205,-.041)*(1-.85*right);
+  y+=ridge(49.82,.38,.18,.057)*right+ridge(50.76,.36,.15,-.035)
+    -ridge(52.13,.37,.11,.06)*left+ridge(54.65,.4,.125,.043);
+  return y*verge;
+}
+
 // Sample just the road triangles. Use the closest level at the warehouse
 // crossing, even when there is a roof or another street above the wharf.
-function roadSurface(model){
+function roadSurface(model,steps){
   const faces=[],a=vec(),b=vec(),c=vec(),hit=vec(),ray=new T.Ray(vec(),vec(0,-1,0));
   function addStrip(){
     const part=model.parts.at(-1),start=part[4]*3;
-    const box=new T.Box3().setFromArray(model.xyz.slice(part[1]*3,(part[1]+13*13)*3));
-    faces.push({start,box});
+    const box=new T.Box3().setFromArray(model.xyz.slice(part[1]*3,(part[1]+13*(steps+1))*3));
+    faces.push({start,box,first:part[1]});
   }
-  function sample(x,z,y,xyz=model.xyz){
-    const tri=model.triangles;
-    let best,distance=1.5;
-    ray.origin.set(x,y+distance,z);
-    for(const {start,box} of faces){
-      if(xyz===model.xyz&&(x<box.min.x||x>box.max.x||z<box.min.z||z>box.max.z))continue;
-      for(let j=start;j<start+12*12*6;j+=3){
-        a.fromArray(xyz,tri[j]*3);b.fromArray(xyz,tri[j+1]*3);c.fromArray(xyz,tri[j+2]*3);
-        if(!ray.intersectTriangle(a,b,c,false,hit))continue;
-        const d=Math.abs(y-hit.y);
-        if(d<distance){distance=d;best=hit.y}
+  function sampler(xyz=model.xyz){
+    const strips=xyz===model.xyz?faces:faces.map(({start,first})=>{
+      const box=new T.Box3();
+      for(let j=first;j<first+13*(steps+1);j++)box.expandByPoint(hit.fromArray(xyz,j*3));
+      return {start,box};
+    });
+    return function sample(x,z,y){
+      const tri=model.triangles;
+      let best,distance=1.5;
+      ray.origin.set(x,y+distance,z);
+      for(const {start,box} of strips){
+        if(x<box.min.x||x>box.max.x||z<box.min.z||z>box.max.z)continue;
+        for(let j=start;j<start+steps*12*6;j+=3){
+          a.fromArray(xyz,tri[j]*3);b.fromArray(xyz,tri[j+1]*3);c.fromArray(xyz,tri[j+2]*3);
+          if(!ray.intersectTriangle(a,b,c,false,hit))continue;
+          const d=Math.abs(y-hit.y);
+          if(d<distance){distance=d;best=hit.y}
+        }
       }
+      return best;
     }
-    return best;
   }
-  return {sample,addStrip};
+  return {sampler,addStrip};
 }
 
 export function buildCanal(model,kit){
@@ -107,8 +154,13 @@ export function buildCanal(model,kit){
   model.bounds=[[-86,-4,-78],[86,32,78]];
   const detailed=model.nativePeople,district=model.district;
   const {road,widthAt,points}=district?districtRoad():originalRoad();
-  const surface=roadSurface(model);
-  if(detailed)model.ground=surface.sample;
+  const steps=model.relief?24:12;
+  const surface=roadSurface(model,steps);
+  if(detailed){
+    model.ground=surface.sampler();
+    model.roadSampler=surface.sampler;
+  }
+  if(model.relief){model.roadSteps=steps;model.roadOffsets=new Set()}
   const height=(x,y,z)=>model.ground?.(x,z,y)??y;
   let gate=0,waypoint=0;
   points.forEach(([x,z,y],i)=>{
@@ -187,13 +239,15 @@ export function buildCanal(model,kit){
     const pontoon=i>=16&&i<21;
     const dirt=i>=43&&i<49;
     const rows=[];
-    for(let n=0;n<=12;n++){
-      const s=i+n/12,w=widthAt(s),row=[];
+    for(let n=0;n<=steps;n++){
+      const s=i+n/steps,w=widthAt(s),row=[];
+      const turn=model.relief?Math.sin(road(s+.36).yaw-road(s-.36).yaw):0;
       for(let j=-6;j<=6;j++){
         const {x,y,z}=road(s,w*j/6);
         const camber=(s>43&&s<47 ? .002+.014*Math.sin(pi*(s-43)/4)**2 : .002)*j*Math.abs(j);
         const rut=dirt ? .044*Math.sin(s*9.5)*Math.sin(j*.73)*Math.sin(pi*(s-43)/6):0;
-        row.push(vec(x,y+camber+rut,z));
+        const relief=model.relief?reliefAt(s,w*j/6,j/6,turn):0;
+        row.push(vec(x,y+camber+rut+relief,z));
       }
       rows.push(row);
     }
@@ -223,6 +277,7 @@ export function buildCanal(model,kit){
       }
     });
     if(detailed)surface.addStrip();
+    if(model.relief)model.roadOffsets.add(model.parts.at(-1)[4]);
     // Low coping runs along the outside edge, with deliberate gaps at the forks.
     if(!dirt&&!elevated&&!openEdges.has(i)){
       object('Coping '+(i+1),0,0,0,()=>{
@@ -261,6 +316,17 @@ export function buildCanal(model,kit){
         pole(0,.68,0,.122,.14,ivory);
         pole(0,.85,0,.16,.085,iron);
       });
+    }
+  }
+
+  if(model.relief){
+    for(const name of model.route){
+      const p=model.markers[name];
+      p[1]=height(p[0],p[1]-.08,p[2])+.08;
+    }
+    for(const [label,s] of [['Cobbled drains',4.04],['East quay rollers',26],['Rutted bank',43.8]]){
+      const p=road(s);
+      model.starts.push([label,[p.x,height(p.x,p.y,p.z)+.48,p.z,T.MathUtils.radToDeg(p.yaw)]]);
     }
   }
 

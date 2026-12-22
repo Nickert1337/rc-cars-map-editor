@@ -9,8 +9,18 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
 from circuits import Track
-from fly import Session, server
+from fly import Session, editor_command, server
 from test_circuits import fixture
+
+
+class BrowserTests(unittest.TestCase):
+    def test_isolated_browser(self):
+        with patch.dict("os.environ", {"LOCALAPPDATA": "Local Data"}):
+            cmd = editor_command(Path("chrome.exe"), "http://localhost/editor")
+        profile = Path("Local Data") / "RC Cars Map Editor" / "chrome-profile"
+        self.assertIn(f"--user-data-dir={profile}", cmd)
+        self.assertIn("--use-angle=d3d11", cmd)
+        self.assertIn("--app=http://localhost/editor", cmd)
 
 
 class EditorTests(unittest.TestCase):
