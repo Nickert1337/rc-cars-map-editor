@@ -230,6 +230,9 @@ export function buildCanal(model,kit){
   section('Canal basin');
   object('Canal water',0,0,0,()=>box(0,-.78,0,170,.08,154,'white','water',5),false);
   const openEdges=new Set([14,15,22,23,24,25,30,31,42,49]);
+  // The lower road runs along X. Each edge of the curved bridge reaches
+  // its masonry pier at a different distance along the upper road.
+  const pierZ=4.44,pierDepth=1.32,soffit=7.62;
   let area=0;
   for(let i=0;i<count;i++){
     if(i===districts[area+1]?.[0])area++;
@@ -270,10 +273,16 @@ export function buildCanal(model,kit){
       for(const side of [-1,1]){
         const wall=rows.map(row=>{
           const top=row[side<0?0:12],bottom=top.clone();
-          bottom.y=elevated?7.62:-1.6;
+          // Bury the transition inside the pier, clear of the tunnel.
+          const span=elevated&&(!model.abutments||Math.abs(top.z)<pierZ);
+          bottom.y=span?soffit:-1.6;
           return side<0?[bottom,top]:[top,bottom];
         });
         grid(wall,pontoon?'steel':'masonry',brick,3,distances);
+      }
+      if(elevated&&model.abutments){
+        const underside=rows.map(row=>[row[12],row[0]].map(p=>vec(p.x,soffit,p.z)));
+        grid(underside,'masonry',brick,3);
       }
     });
     if(detailed)surface.addStrip();
@@ -519,7 +528,7 @@ export function buildCanal(model,kit){
   // The vault carries the upper road. Its walls stop short of the lower lane.
   place('Brick underpass',-14,0,0,0,()=>{
     for(const side of [-1,1]){
-      box(0,3.5,side*4.44,10,8.9,1.32,brick,'brick',2.2);
+      box(0,3.5,side*pierZ,10,8.9,pierDepth,brick,'brick',2.2);
       box(0,1,side*3.79,10,.22,.21,ivory);
       for(let k=0;k<8;k++){
         const a=(k+.5)*pi/16;
@@ -902,8 +911,8 @@ export function buildCanal(model,kit){
     block('Dockside',-10,waterfront?-21.65:-21,18,waterfront?9.25:6,.45);
     terrace(-6,-24,.45,pi,2);
     block('Canal walk',-7,9,13,3.8,.65,'setts');
-    for(const [x,z,y] of [[-45,29.3,4.21],[-34,13,4.11],[-42,13,4.11],[-4,8,.65],
-        [-11,8,.65],[-2,-23,.45],[-18,-23,.45],[-75,31,4.05],[-57,-38,1.34]]){
+    for(const [x,z,y] of [[-45,29.3,4.21],[-34,13,4.11],[-42,13,4.11],model.abutments?[-2.25,8.3,.65]:[-4,8,.65],
+        model.abutments?[-6.75,8.35,.65]:[-11,8,.65],[-2,-23,.45],[-18,-23,.45],[-75,31,4.05],[-57,-38,1.34]]){
       if(waterfront&&[-34,-42,-75,-57,-18].includes(x))continue;
       if(x===-45)block('Elm terrace',x,z,2.1,2.2,y);
       at(y,()=>treeAt(x,z,number++));
@@ -1030,7 +1039,7 @@ export function buildCanal(model,kit){
     // Set back a second layer of gables behind the low quay.
     terrace(50,62,3.22,pi,3);
     terrace(-72,-29,2.14,pi/2,4);
-    for(const [x,z,y] of [[-5.65,-5.7,4.3],[-25,-5.9,4.3],[-5,9,.65],[9,16.9,3.91],
+    for(const [x,z,y] of [[-5.65,-5.7,4.3],[-25,-5.9,4.3],model.abutments?[-4.5,9.95,.65]:[-5,9,.65],[9,16.9,3.91],
         [31,27,3.72],[-30,24.8,3.87],[-36,25,3.87],[17,-41,2.14],[-14,-23,.45],
         [-75,39,4.05],[-75,44,4.05],[-57,14,2.1],[-48,-38,1.34]]){
       if(waterfront&&[31,-30,-36,-14,-75,-57,-48,9,17].includes(x))continue;

@@ -910,7 +910,7 @@ function updateGame(){
   previewStart();
   if(model?.demo){
     if(sending)$('cityStatus').textContent='Preparing race…';
-    else if(state.test||active)$('cityStatus').textContent=state.test||'Installed · '+model.demo;
+    else if(state.test||active)$('cityStatus').textContent=state.test||'Urban 2 installed · Viewing project';
   }
   $('apply').disabled=blocked||!model||!!state.active||!edited||dirty;
   $('restore').disabled=blocked||!state.active;
@@ -1181,9 +1181,13 @@ async function init(){
   }
   $('track').append(demos);
   await syncState();
-  const key=[...maps,...Object.keys(examples)].find(k=>k.toLowerCase()+'.sb'===(state.active||initial?.track)?.toLowerCase())||maps[0];
+  // A requested City project can be previewed alongside its installed
+  // export. Keep the active slot locked and its restore controls available.
+  const initialProject=state.active&&state.city!==initial?.track?null:initial;
+  const track=initialProject?.track||state.active;
+  const key=[...maps,...Object.keys(examples)].find(k=>k.toLowerCase()+'.sb'===track?.toLowerCase())||maps[0];
   sliders();
-  await load(key,state.active?{}:initial||{});
+  await load(key,initialProject||{});
   selectTool(model?'scene':'fly');
   requestAnimationFrame(frame);
 }

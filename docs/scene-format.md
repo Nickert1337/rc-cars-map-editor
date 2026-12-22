@@ -65,6 +65,10 @@ Canal Loop layout 7 samples 24 intervals along each of the 56 strips and 12 acro
 
 Canal Loop layout 8 fits the run-up, barge exit and eastern pier to the banks. At each shore, 17 samples trace the boundary of the road triangles. Each deck extends 0.028 units into the bank, with a 0.007-unit height allowance under the metal sill. The final curved surface, fascia and supporting beams are solid editable geometry. The loading quay sits between the crane and the setback houses. Each terrace varies gable profile, height, windows and ground floor by address. Projects saved with layout 7 retain the previous meshes and vertex indices.
 
+Canal Loop layout 9 extends both retaining walls down to the canal bed outside the underpass. The two edges of the curved bridge cross each pier at different points. Only the span between the piers stops at the underside of the deck. The browser checks the solid triangles from both sides of the crossing and captures the approach at 36 units from the start (M013). Layout 8 projects keep their original mesh indices.
+
+Opening an explicit City project while an export of that same example occupies Urban 2 shows the requested project in the editor. The existing game slot stays locked until restored. The preview may differ from the installed export.
+
 The editor times simulated seconds and checks gates in sequence with a 1.9-unit horizontal radius and a 1.3-unit height tolerance. The headless browser drives the main route and a line using all three shortcuts with the same vehicle integrator, steering toward a point ahead of the car. It checks that both laps finish and that the shortcut lap is faster. These times describe the preview physics only.
 
 ## City export

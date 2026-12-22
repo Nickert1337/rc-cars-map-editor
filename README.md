@@ -51,7 +51,7 @@ Open **Amsterdam · Examples** in the circuit list. The [City generator](city.js
 
 ![The warehouse crossing above the low wharf in Canal Loop](docs/screenshots/city-1.png)
 
-Layout 8 fits the wooden approaches to the curved quay. The [dockside crane](docs/screenshots/canal-crane.png) stands on its own loading apron across from the barge. The [eastern pier](docs/screenshots/canal-frontage.png) leads towards a row of stepped gables, warehouses, shops and shuttered homes. Older projects retain their saved geometry. Select City 1 from the circuit list to load the latest version.
+Layout 9 closes the [gap beside the warehouse arch](docs/screenshots/canal-m013.png) from the low quay. The high road now meets the brick piers on both banks. The wooden approaches follow the curved quay. The [dockside crane](docs/screenshots/canal-crane.png) stands on its own loading apron across from the barge. The [eastern pier](docs/screenshots/canal-frontage.png) leads towards a row of stepped gables, warehouses, shops and shuttered homes. Older projects retain their saved geometry. Select City 1 from the circuit list to load the latest version.
 
 ![Barge jump between the loading quay and canal houses](docs/screenshots/canal-jump.png)
 

@@ -209,6 +209,30 @@ def exercise_city(page, ready, capture):
           if(previous.xyz.length!==300538*3||previous.relief)results.push('Canal layout 6 changed');
           const relief=makeCity(key,'City_1-layout-7');
           if(relief.xyz.length!==315610*3||!relief.relief||relief.waterfront)results.push('Canal layout 7 changed');
+          const oldWharf=makeCity(key,'City_1-layout-8');
+          if(oldWharf.xyz.length!==330153*3||oldWharf.abutments)results.push('Canal layout 8 changed');
+          // Check both faces of the bridge, including the line of sight from M013.
+          const span=new T.BufferGeometry(),faces=[];
+          span.setAttribute('position',new T.Float32BufferAttribute(m.xyz,3));
+          for(const [name,,,solid,offset,n] of m.parts){
+            if(solid&&/^Warehouse floor [12]$/.test(name))
+              faces.push(...m.triangles.slice(offset*3,(offset+n)*3));
+          }
+          span.setIndex(faces);
+          const bridge=new T.Mesh(span,new T.MeshBasicMaterial({side:T.DoubleSide}));
+          const ray=new T.Raycaster();
+          for(const side of [-1,1]){
+            for(const z of [-5.2,5.25,6,7,8]){
+              for(const y of [.35,3,7.5]){
+                ray.set(new T.Vector3(-14+side*7,y,z),new T.Vector3(-side,0,0));
+                if((ray.intersectObject(bridge)[0]?.distance??Infinity)>5)results.push(['Open abutment',side,z,y]);
+              }
+            }
+          }
+          ray.set(new T.Vector3(-14,1,0),new T.Vector3(0,1,0));
+          if(Math.abs((ray.intersectObject(bridge)[0]?.point.y??0)-7.62)>.001)
+            results.push('Missing bridge soffit');
+          bridge.material.dispose();span.dispose();
           const boxes=m.parts.map(([name,first,num])=>[name,
             new T.Box3().setFromArray(m.xyz.slice(3*first,3*(first+num)))]);
           const houses=boxes.filter(([n])=>n.startsWith('Canal house'));
@@ -419,6 +443,7 @@ def exercise_city(page, ready, capture):
         capture("city-" + str(i))
         if i == 1:
             for view, eye, target in [
+                ("m013", [13.890058, 2.370516, 5.449072], [11.487357, 2.286874, 4.232288]),
                 ("jump", [-31, 9.5, -28], [-10, 4.1, -30]),
                 ("crane", [-19, 7, -26], [-7, 6, -37]),
                 ("frontage", [30, 5, -30], [46, 5, -35]),
